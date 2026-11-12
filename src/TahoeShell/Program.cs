@@ -46,6 +46,7 @@ internal static class Program
             // Geri yüklemeden sonra kuyrukta bekleyen bir TaskbarCreated görev çubuğunu yeniden gizlemesin.
             host.TaskbarRecreated += () => { if (Volatile.Read(ref restored) == 0) taskbar.HideAll(); };
             host.Exiting += Restore;
+            using var menuBars = new MenuBar.MenuBarManager(host);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

@@ -19,6 +19,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     private const int ExitHotkeyId = 1;
     private const uint VK_Q = 0x51;
     private const nuint PBT_APMRESUMEAUTOMATIC = 0x12;
+    private const uint SPI_SETLOGICALDPIOVERRIDE = 0x009F;
 
     private readonly HWND _messageWindow;
     private readonly uint _taskbarCreatedMsg;
@@ -35,6 +36,8 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public event Action? ThemeChanged;
     public event Action? TransparencyChanged;
     public event Action? TaskbarRecreated;
+    /// <summary>Ekran düzeni, çözünürlük ya da ölçek değişmiş olabilir.</summary>
+    public event Action? DisplayChanged;
     /// <summary>Oturum kapanıyor ya da çıkış istendi; görev çubuğu hemen geri yüklenmeli.</summary>
     public event Action? Exiting;
 
@@ -112,8 +115,13 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
                 return 0;
 
             case PInvoke.WM_DISPLAYCHANGE:
+                Drawing.CheckDeviceLost();
+                DisplayChanged?.Invoke();
+                return 0;
+
             case PInvoke.WM_POWERBROADCAST when w.Value == PBT_APMRESUMEAUTOMATIC:
                 Drawing.CheckDeviceLost();
+                DisplayChanged?.Invoke();
                 return 0;
 
             case PInvoke.WM_ENDSESSION when w.Value != 0:
@@ -123,6 +131,10 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             case PInvoke.WM_SETTINGCHANGE when l.Value != 0
                 && Marshal.PtrToStringUni(l.Value) == "ImmersiveColorSet":
                 RefreshSystemSettings();
+                return 0;
+
+            case PInvoke.WM_SETTINGCHANGE when (uint)w.Value == SPI_SETLOGICALDPIOVERRIDE:
+                DisplayChanged?.Invoke(); // ölçek değişti
                 return 0;
         }
         return 0;
