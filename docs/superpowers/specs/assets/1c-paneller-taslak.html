@@ -1,0 +1,381 @@
+<title>TahoeShell 1c Panelleri</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root{
+    --page-bg:#f4f5f9; --page-fg:#1b1d26; --muted:#5d6275; --line:#d6d9e4; --chip:#ffffff; --accent:#2f6bff;
+    --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3;--line:#2c2f3d;--chip:#1c1e28;color-scheme:dark}}
+  :root[data-theme="dark"]{--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3;--line:#2c2f3d;--chip:#1c1e28;color-scheme:dark}
+  body{background:var(--page-bg);color:var(--page-fg);font-family:var(--ui);margin:0;
+    padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
+  main{max-width:1100px;margin:0 auto;display:grid;gap:14px}
+  h1{font-size:1.45rem;margin:0;text-wrap:balance}
+  p{margin:0;color:var(--muted);max-width:70ch;line-height:1.5}
+
+  /* ---------- tema (onaylı koyu mod taslağından) ---------- */
+  .stage{
+    --tint-a:rgba(44,44,52,.62); --tint-b:rgba(22,22,28,.48); --tint-c:rgba(32,32,40,.55);
+    --filter:blur(18px) saturate(150%) brightness(.82);
+    --edge-strong:rgba(255,255,255,.38); --edge-weak:rgba(255,255,255,.10); --inner:rgba(255,255,255,.04);
+    --glow:rgba(255,255,255,.10); --shadow:rgba(0,0,0,.45);
+    --text:#f5f5f7; --text-shadow:0 0 6px rgba(0,0,0,.35);
+    --ic-on-bg:#2f6bff; --ic-on-fg:#fff; --ic-off-bg:rgba(255,255,255,.14); --ic-off-fg:#f5f5f7;
+    --circ-on-bg:#2f6bff; --circ-on-fg:#fff; --circ-fg:#f5f5f7;
+    --track:rgba(255,255,255,.14); --fill:#f5f5f7; --hr:rgba(255,255,255,.14); --hover:rgba(255,255,255,.12);
+  }
+  .stage[data-mode="light"]{
+    --tint-a:rgba(255,255,255,.62); --tint-b:rgba(255,255,255,.40); --tint-c:rgba(255,255,255,.50);
+    --filter:blur(18px) saturate(170%) brightness(1.12);
+    --edge-strong:rgba(255,255,255,.95); --edge-weak:rgba(255,255,255,.45); --inner:rgba(255,255,255,.20);
+    --glow:rgba(255,255,255,.40); --shadow:rgba(15,10,90,.22);
+    --text:#1d1d1f; --text-shadow:none;
+    --ic-on-bg:#2f6bff; --ic-on-fg:#fff; --ic-off-bg:rgba(0,0,0,.08); --ic-off-fg:#1d1d1f;
+    --circ-on-bg:#2f6bff; --circ-on-fg:#fff; --circ-fg:#1d1d1f;
+    --track:rgba(0,0,0,.10); --fill:#fff; --hr:rgba(0,0,0,.12); --hover:rgba(0,0,0,.06);
+  }
+  .stage *{transition:background-color .25s,color .25s,fill .25s,box-shadow .25s}
+
+  .stage{position:relative;width:100%;aspect-ratio:16/10;border-radius:14px;overflow:hidden;
+    font-family:var(--ui);color:var(--text);user-select:none;container-type:inline-size}
+  .wall{position:absolute;inset:0;width:100%;height:100%;transition:opacity .3s}
+  .wall.night{opacity:0} .stage[data-mode="dark"] .wall.night{opacity:1}
+  .glass{position:relative;background:linear-gradient(135deg,var(--tint-a),var(--tint-b) 45%,var(--tint-c));
+    backdrop-filter:var(--filter);-webkit-backdrop-filter:var(--filter);
+    box-shadow:inset 1.2px 1.2px 0 var(--edge-strong),inset -1px -1px 0 var(--edge-weak),
+               inset 0 0 18px var(--inner),0 10px 30px var(--shadow)}
+  .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:radial-gradient(120% 60% at 20% 0%,var(--glow),transparent 55%)}
+
+  /* menü çubuğu */
+  .mb{position:absolute;top:0;left:0;right:0;height:3.3cqw;max-height:30px;display:flex;align-items:center;color:#fff;
+      padding:0 1.6cqw;font-size:clamp(9px,1.25cqw,13.5px);gap:1.7cqw;text-shadow:0 0 6px rgba(0,0,0,.18)}
+  .mb .logo{width:1.5cqw;height:1.5cqw;max-width:15px;max-height:15px}
+  .mb b{font-weight:700}
+  .mb .r{margin-left:auto;display:flex;gap:.6cqw;align-items:center}
+  .mb .r>span{padding:.25cqw .6cqw;border-radius:.8cqw;cursor:pointer;display:flex}
+  .mb .r>span.on{background:rgba(255,255,255,.32)}
+  .mb svg{height:1.4cqw;max-height:14px;width:auto;fill:#fff;display:block}
+  .mb .st{stroke:#fff;fill:none}
+  .mb .clock{cursor:default!important;padding-left:.8cqw!important}
+
+  /* açılır panel */
+  .pop{position:absolute;top:3.9cqw;width:25cqw;border-radius:2.2cqw;padding:.8cqw;font-size:clamp(8px,1.05cqw,12px);
+       text-shadow:var(--text-shadow);display:none;transform-origin:top right}
+  .pop.show{display:block;animation:grow .22s cubic-bezier(.2,1.3,.4,1)}
+  @keyframes grow{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+  .hd{display:flex;justify-content:space-between;align-items:center;padding:.5cqw .7cqw .7cqw;font-weight:700;font-size:1.08em}
+  .sec{opacity:.6;font-size:.88em;font-weight:600;padding:.7cqw .7cqw .3cqw}
+  .it{display:flex;align-items:center;gap:.8cqw;padding:.45cqw .7cqw;border-radius:1.1cqw;cursor:pointer;min-height:2.6cqw}
+  .it:hover{background:var(--hover)}
+  .it .grow{flex:1;min-width:0}
+  .it .t2{opacity:.65;font-size:.9em}
+  .it .chk{width:1.2cqw;fill:var(--text);opacity:0}
+  .it.sel .chk{opacity:1}
+  .it.link{font-weight:500}
+  .pop hr{border:0;border-top:1px solid var(--hr);margin:.5cqw .7cqw}
+  .ic{flex:none;width:3.1cqw;height:3.1cqw;border-radius:50%;background:var(--ic-on-bg);display:flex;align-items:center;justify-content:center}
+  .ic.sm{width:2.5cqw;height:2.5cqw}
+  .ic svg{width:55%;height:55%;fill:var(--ic-on-fg)}
+  .ic .st{stroke:var(--ic-on-fg);fill:none}
+  .ic.off{background:var(--ic-off-bg)} .ic.off svg{fill:var(--ic-off-fg)} .ic.off .st{stroke:var(--ic-off-fg)}
+  .lock{width:1.1cqw;fill:var(--text);opacity:.6}
+  .sig{width:1.6cqw;fill:var(--text)}
+  .sig .dim{opacity:.3}
+  .sw{flex:none;width:3.4cqw;height:1.9cqw;border-radius:1cqw;background:var(--track);position:relative;cursor:pointer}
+  .sw::before{content:"";position:absolute;top:.2cqw;left:.2cqw;width:1.5cqw;height:1.5cqw;border-radius:50%;background:#fff;
+     box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .2s}
+  .sw.on{background:#2f6bff} .sw.on::before{left:1.7cqw}
+  .spin{width:1.3cqw;height:1.3cqw;border-radius:50%;border:2px solid var(--hr);border-top-color:var(--text);animation:sp .8s linear infinite;display:none}
+  .it.busy .spin{display:block} .it.busy .chk{display:none}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* kaydırıcı */
+  .sl{height:2.2cqw;border-radius:1.1cqw;background:var(--track);position:relative;overflow:hidden;cursor:pointer;margin:.2cqw .7cqw .4cqw}
+  .sl i{position:absolute;left:0;top:0;bottom:0;background:var(--fill);border-radius:1.1cqw;min-width:2.2cqw}
+  .sl svg{position:absolute;left:.6cqw;top:50%;transform:translateY(-50%);width:1.3cqw;fill:#8a8a92;z-index:1;pointer-events:none}
+
+  /* denetim merkezi */
+  .cc{position:absolute;top:3.9cqw;right:1.2cqw;width:23.5cqw;display:none;grid-template-columns:1fr 1fr;gap:1cqw;
+      font-size:clamp(8px,1.05cqw,12px);text-shadow:var(--text-shadow);transform-origin:top right}
+  .cc.show{display:grid;animation:grow .22s cubic-bezier(.2,1.3,.4,1)}
+  .tile{border-radius:2.6cqw;padding:1cqw}
+  .row{display:flex;align-items:center;gap:.8cqw}
+  .t1{font-weight:600}.t2{opacity:.72;font-size:.92em}
+  .tile .arr{margin-left:auto;width:1.1cqw;fill:var(--text);opacity:.55;flex:none}
+  .tile.click{cursor:pointer}
+  .circ{border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:0;width:5.2cqw;justify-self:center}
+  .circ svg{width:40%;fill:var(--circ-fg)} .circ svg .st{stroke:var(--circ-fg)}
+  .circ.on{background:var(--circ-on-bg)} .circ.on svg{fill:var(--circ-on-fg)} .circ.on svg .st{stroke:var(--circ-on-fg)}
+  .span2{grid-column:span 2}
+  .np{grid-row:span 2;display:flex;flex-direction:column;justify-content:space-between}
+  .art{width:4.4cqw;height:4.4cqw;border-radius:1cqw;background:linear-gradient(135deg,#ff7a59,#c2378c 60%,#5b2bd6);flex:none}
+  .ctl{display:flex;justify-content:space-around;opacity:.9}
+  .ctl svg{width:1.8cqw;fill:var(--text)}
+  .slrow{display:flex;align-items:center;gap:.6cqw}
+  .slrow .sl{flex:1;margin:0}
+  .slrow .arr{width:1.1cqw;fill:var(--text);opacity:.55;cursor:pointer}
+  .tile .sl{margin:.7cqw 0 0}
+  /* ayrıntı görünümü: denetim merkezinin yerini alır */
+  .det{position:absolute;top:3.9cqw;right:1.2cqw;width:23.5cqw;border-radius:2.6cqw;padding:.8cqw;display:none;
+       font-size:clamp(8px,1.05cqw,12px);text-shadow:var(--text-shadow);transform-origin:top right}
+  .det.show{display:block;animation:grow .22s cubic-bezier(.2,1.3,.4,1)}
+
+  /* seçim düğmeleri */
+  .ctrls{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .grp span{font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+  .ctrls button{font:inherit;font-size:.92rem;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--page-fg);cursor:pointer}
+  .ctrls button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .ctrls button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .notes div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--chip);min-width:0}
+  .notes b{display:block;margin-bottom:4px}
+  .notes p{font-size:.9rem}
+  @media (prefers-reduced-motion: reduce){.stage *,.wall{transition:none;animation:none!important}}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-wifi" viewBox="0 0 24 18"><path d="M12 15.5a1.8 1.8 0 1 1 0 .01zM5.6 9.4a9 9 0 0 1 12.8 0l-1.6 1.6a6.8 6.8 0 0 0-9.6 0zM2 5.8a14 14 0 0 1 20 0l-1.6 1.6a11.7 11.7 0 0 0-16.8 0z"/></symbol>
+    <symbol id="i-eth" viewBox="0 0 24 18"><path d="M7.5 3.5 2 9l5.5 5.5 1.4-1.4L4.8 9l4.1-4.1zM16.5 3.5 22 9l-5.5 5.5-1.4-1.4L19.2 9l-4.1-4.1z"/><circle cx="8.8" cy="9" r="1.4"/><circle cx="12" cy="9" r="1.4"/><circle cx="15.2" cy="9" r="1.4"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 18"><path d="M3 6h4l5-4v14l-5-4H3zM15 5.5a5 5 0 0 1 0 7l-1-1a3.6 3.6 0 0 0 0-5zM17.6 3a8.6 8.6 0 0 1 0 12l-1-1a7.2 7.2 0 0 0 0-10z"/></symbol>
+    <symbol id="i-chk" viewBox="0 0 24 24"><path d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z"/></symbol>
+    <symbol id="i-arr" viewBox="0 0 24 24"><path d="M9 5.5 15.5 12 9 18.5 7.6 17.1 12.7 12 7.6 6.9z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5.5 8.5 12l6.5 6.5 1.4-1.4L11.3 12l5.1-5.1z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M11 1.5h2v3h-2zM11 19.5h2v3h-2zM1.5 11h3v2h-3zM19.5 11h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zM16.3 17.7l1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/></symbol>
+    <symbol id="i-spk" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/></symbol>
+    <symbol id="i-hp" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/></symbol>
+    <symbol id="i-mon" viewBox="0 0 24 24"><path d="M3 4h18v12H3zM9 18h6v2H9z"/></symbol>
+    <symbol id="i-kb" viewBox="0 0 24 24"><path d="M2 6h20v12H2zm3 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm-1 2.2V9h2V4.2a4 4 0 0 1 0 0z"/></symbol>
+  </defs>
+</svg>
+
+<main>
+  <h1>1c: ağ, ses ve ayrıntı panelleri</h1>
+  <p>Onaylı taslakta olmayan parçalar. Menü çubuğunun sağındaki simgelere tıkla ya da aşağıdaki düğmeleri kullan. Panellerin içindeki her şey tıklanabilir: anahtarlar, ağlar, kaydırıcılar, çıkış cihazları. Cihaz adları yer tutucu, gerçekte seninkiler görünecek.</p>
+
+  <div class="stage" id="stage" data-mode="dark">
+    <svg class="wall" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#2417c4"/><stop offset=".38" stop-color="#2c3fe0"/><stop offset=".7" stop-color="#5f83ef"/><stop offset="1" stop-color="#c9d4f6"/></linearGradient>
+        <filter id="bl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+      </defs>
+      <rect width="1600" height="1000" fill="url(#bg)"/>
+      <ellipse cx="300" cy="180" rx="520" ry="260" fill="#6b3cf2" filter="url(#bl)" opacity=".85"/>
+      <ellipse cx="1350" cy="380" rx="420" ry="200" fill="#3b2ad6" filter="url(#bl)" opacity=".8"/>
+      <path d="M-50 560 C 300 470, 500 380, 760 470 S 1250 620, 1650 470 L1650 1000 L-50 1000Z" fill="#3e5fe6" filter="url(#bl)" opacity=".9"/>
+      <ellipse cx="1250" cy="900" rx="600" ry="230" fill="#e1e7fb" filter="url(#bl)" opacity=".95"/>
+    </svg>
+    <svg class="wall night" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="bgn" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#0b0a2e"/><stop offset=".45" stop-color="#16135a"/><stop offset=".8" stop-color="#2a2a7a"/><stop offset="1" stop-color="#4b3f8f"/></linearGradient>
+        <filter id="bln" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="80"/></filter>
+      </defs>
+      <rect width="1600" height="1000" fill="url(#bgn)"/>
+      <ellipse cx="320" cy="220" rx="520" ry="260" fill="#3a1f9e" filter="url(#bln)" opacity=".8"/>
+      <ellipse cx="1300" cy="420" rx="460" ry="220" fill="#1d2a8a" filter="url(#bln)" opacity=".8"/>
+      <ellipse cx="1100" cy="920" rx="620" ry="220" fill="#6a4fb0" filter="url(#bln)" opacity=".6"/>
+    </svg>
+
+    <div class="mb">
+      <svg class="logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="12" cy="12" r="3.2"/></svg>
+      <b>Gezgin</b><span>Dosya</span><span>Düzen</span><span>Görünüm</span><span>Git</span><span>Pencere</span><span>Yardım</span>
+      <div class="r">
+        <span id="mb-net" title="Ağ"><svg viewBox="0 0 24 18"><use href="#i-eth" id="mb-net-ic"/></svg></span>
+        <span id="mb-vol" title="Ses"><svg viewBox="0 0 24 18"><use href="#i-vol"/></svg></span>
+        <span id="mb-cc" title="Denetim merkezi"><svg viewBox="0 0 24 18"><rect class="st" x="2" y="2" width="20" height="6" rx="3" stroke-width="1.8"/><circle cx="17" cy="5" r="2"/><rect class="st" x="2" y="10" width="20" height="6" rx="3" stroke-width="1.8"/><circle cx="7" cy="13" r="2"/></svg></span>
+        <span class="clock">Per 12 Kas&nbsp;&nbsp;00:33</span>
+      </div>
+    </div>
+
+    <!-- AĞ PANELİ -->
+    <div class="pop glass" id="p-net" style="right:9cqw">
+      <div class="it" style="cursor:default">
+        <div class="ic sm"><svg viewBox="0 0 24 18"><use href="#i-eth"/></svg></div>
+        <div class="grow"><div class="t1">Ethernet</div><div class="t2">Bağlı · 2,5 Gbit/sn</div></div>
+      </div>
+      <hr>
+      <div class="hd">Wi‑Fi <div class="sw on" id="sw-wifi"></div></div>
+      <div id="wifi-list">
+        <div class="sec">Bilinen ağ</div>
+        <div class="it net" data-ssid="EvAğı_5G"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">EvAğı_5G</div><div class="spin"></div><svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg></div>
+        <div class="sec">Diğer ağlar</div>
+        <div class="it net" data-ssid="Komşu_2.4" data-pw="1"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">Komşu_2.4</div><svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg></div>
+        <div class="it net" data-ssid="TurkTelekom_ZT8K" data-pw="1"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">TurkTelekom_ZT8K</div><svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg></div>
+        <div class="it net" data-ssid="Kafe_Misafir"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">Kafe_Misafir</div></div>
+      </div>
+      <div id="wifi-off" class="it" style="display:none;cursor:default;opacity:.65">Wi‑Fi kapalı</div>
+      <hr>
+      <div class="it link">Ağ Ayarları…</div>
+    </div>
+
+    <!-- SES PANELİ -->
+    <div class="pop glass" id="p-vol" style="right:6.6cqw">
+      <div class="hd">Ses</div>
+      <div class="sl vol"><svg viewBox="0 0 24 18"><use href="#i-vol"/></svg><i style="width:34%"></i></div>
+      <hr>
+      <div class="sec">Çıkış</div>
+      <div class="outs">
+        <div class="it out sel"><div class="ic sm"><svg viewBox="0 0 24 24"><use href="#i-spk"/></svg></div><div class="grow">Hoparlörler</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+        <div class="it out"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-hp"/></svg></div><div class="grow">Kulaklık</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+        <div class="it out"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-mon"/></svg></div><div class="grow">SAMSUNG (NVIDIA)</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+      </div>
+      <hr>
+      <div class="it link">Ses Ayarları…</div>
+    </div>
+
+    <!-- DENETİM MERKEZİ -->
+    <div class="cc" id="p-cc">
+      <div class="tile glass row click" data-det="d-net"><div class="ic"><svg viewBox="0 0 24 18"><use href="#i-eth"/></svg></div><div><div class="t1">Ağ</div><div class="t2">Ethernet</div></div><svg class="arr" viewBox="0 0 24 24"><use href="#i-arr"/></svg></div>
+      <div class="tile glass np"><div class="row"><div class="art"></div><div><div class="t1">Şarkı adı</div><div class="t2">Sanatçı</div></div></div>
+        <div class="ctl"><svg viewBox="0 0 24 24"><path d="M11 6v12L3 12zM20 6v12l-8-6z"/></svg><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg viewBox="0 0 24 24"><path d="M13 6v12l8-6zM4 6v12l8-6z"/></svg></div></div>
+      <div class="tile glass row click" data-det="d-bt"><div class="ic"><svg viewBox="0 0 24 24"><path class="st" d="M7 7l10 10-5 5V2l5 5L7 17" stroke-width="2.2"/></svg></div><div><div class="t1">Bluetooth</div><div class="t2">Açık</div></div><svg class="arr" viewBox="0 0 24 24"><use href="#i-arr"/></svg></div>
+      <div class="tile glass row"><div class="ic off"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div><div><div class="t1">Uçak Modu</div><div class="t2">Kapalı</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1cqw">
+        <div class="glass circ on" title="Karanlık mod" id="cc-dark"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20zM12 4.5v15a7.5 7.5 0 0 1 0-15"/><circle class="st" cx="12" cy="12" r="9.5" fill="none" stroke-width="1.6"/></svg></div>
+        <div class="glass circ" title="Ekran görüntüsü"><svg viewBox="0 0 24 24"><path class="st" d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="3"/></svg></div>
+      </div>
+      <div class="tile glass row span2" style="border-radius:3cqw"><div class="ic off"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><div class="t1">Odak</div></div>
+      <div class="tile glass span2"><div class="t1">Ekran</div><div class="sl"><svg viewBox="0 0 24 24"><use href="#i-sun"/></svg><i style="width:78%"></i></div></div>
+      <div class="tile glass span2"><div class="t1">Ses</div><div class="slrow" style="margin-top:.7cqw"><div class="sl vol"><svg viewBox="0 0 24 18"><use href="#i-vol"/></svg><i style="width:34%"></i></div><svg class="arr" viewBox="0 0 24 24" data-det="d-out"><use href="#i-arr"/></svg></div></div>
+    </div>
+
+    <!-- AYRINTI: AĞ -->
+    <div class="det glass" id="d-net">
+      <div class="hd"><span class="row" style="gap:.4cqw;cursor:pointer" data-back><svg class="arr" style="width:1.3cqw;fill:var(--text)" viewBox="0 0 24 24"><use href="#i-back"/></svg>Ağ</span></div>
+      <div class="it" style="cursor:default"><div class="ic sm"><svg viewBox="0 0 24 18"><use href="#i-eth"/></svg></div><div class="grow"><div class="t1">Ethernet</div><div class="t2">Bağlı</div></div></div>
+      <hr>
+      <div class="hd">Wi‑Fi <div class="sw on"></div></div>
+      <div class="it"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">EvAğı_5G</div><svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg></div>
+      <div class="it"><div class="ic sm off"><svg viewBox="0 0 24 18"><use href="#i-wifi"/></svg></div><div class="grow">Komşu_2.4</div><svg class="lock" viewBox="0 0 24 24"><use href="#i-lock"/></svg></div>
+      <hr><div class="it link">Ağ Ayarları…</div>
+    </div>
+
+    <!-- AYRINTI: BLUETOOTH -->
+    <div class="det glass" id="d-bt">
+      <div class="hd"><span class="row" style="gap:.4cqw;cursor:pointer" data-back><svg class="arr" style="width:1.3cqw;fill:var(--text)" viewBox="0 0 24 24"><use href="#i-back"/></svg>Bluetooth</span><div class="sw on" id="sw-bt"></div></div>
+      <div id="bt-list">
+        <div class="sec">Cihazlar</div>
+        <div class="it bt sel"><div class="ic sm"><svg viewBox="0 0 24 24"><use href="#i-hp"/></svg></div><div class="grow"><div>Kulaklık</div><div class="t2">Bağlı · %80</div></div><div class="spin"></div></div>
+        <div class="it bt"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-kb"/></svg></div><div class="grow"><div>Klavye</div><div class="t2">Bağlı değil</div></div><div class="spin"></div></div>
+        <div class="it bt"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-mouse"/></svg></div><div class="grow"><div>Fare</div><div class="t2">Bağlı değil</div></div><div class="spin"></div></div>
+      </div>
+      <div id="bt-off" class="it" style="display:none;cursor:default;opacity:.65">Bluetooth kapalı</div>
+      <hr><div class="it link">Bluetooth Ayarları…</div>
+    </div>
+
+    <!-- AYRINTI: SES ÇIKIŞI -->
+    <div class="det glass" id="d-out">
+      <div class="hd"><span class="row" style="gap:.4cqw;cursor:pointer" data-back><svg class="arr" style="width:1.3cqw;fill:var(--text)" viewBox="0 0 24 24"><use href="#i-back"/></svg>Ses</span></div>
+      <div class="sl vol"><svg viewBox="0 0 24 18"><use href="#i-vol"/></svg><i style="width:34%"></i></div>
+      <hr><div class="sec">Çıkış</div>
+      <div class="outs">
+        <div class="it out sel"><div class="ic sm"><svg viewBox="0 0 24 24"><use href="#i-spk"/></svg></div><div class="grow">Hoparlörler</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+        <div class="it out"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-hp"/></svg></div><div class="grow">Kulaklık</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+        <div class="it out"><div class="ic sm off"><svg viewBox="0 0 24 24"><use href="#i-mon"/></svg></div><div class="grow">SAMSUNG (NVIDIA)</div><svg class="chk" viewBox="0 0 24 24"><use href="#i-chk"/></svg></div>
+      </div>
+      <hr><div class="it link">Ses Ayarları…</div>
+    </div>
+  </div>
+
+  <div class="ctrls">
+    <div class="grp" role="group" aria-label="Panel"><span>Panel</span>
+      <button data-open="p-net">Ağ</button>
+      <button data-open="p-vol">Ses</button>
+      <button data-open="p-cc">Denetim merkezi</button>
+      <button data-open="d-bt">Bluetooth ayrıntısı</button>
+      <button data-open="d-out">Ses çıkışı ayrıntısı</button>
+    </div>
+    <div class="grp" role="group" aria-label="Tema"><span>Tema</span>
+      <button data-mode="dark">Koyu</button>
+      <button data-mode="light">Açık</button>
+    </div>
+    <div class="grp" role="group" aria-label="Bağlantı"><span>Bağlantı</span>
+      <button data-link="eth">Kablo</button>
+      <button data-link="wifi">Wi‑Fi</button>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><b>Ağ simgesi</b><p>Kabloyla bağlıyken menü çubuğunda Wi‑Fi yerine kablo simgesi görünür. Kablo çıkıp Wi‑Fi'ye geçersen simge kendiliğinden Wi‑Fi'ye döner ("Bağlantı" düğmeleriyle dene). Denetim merkezindeki kutunun adı da "Ağ" olur.</p></div>
+    <div><b>Ağ paneli</b><p>Üstte kablolu bağlantının durumu, altında Wi‑Fi anahtarı ve ağlar. Bilinen bir ağa tıklayınca hemen bağlanır. Parola isteyen yeni bir ağda Windows'un kendi ağ paneli açılır.</p></div>
+    <div><b>Ses paneli</b><p>Kaydırıcı ve çıkış cihazları. Bir cihaza tıklayınca ses oraya geçer. Kaydırıcıyı sürükleyebilirsin, tekerlekle de değişir.</p></div>
+    <div><b>Ayrıntı görünümleri</b><p>Denetim merkezinde Ağ ya da Bluetooth kutusuna, veya Ses kaydırıcısının yanındaki oka tıklayınca kutular kaybolur, aynı yerde ayrıntı açılır. Sol üstteki ok geri götürür (macOS'taki gibi).</p></div>
+  </div>
+</main>
+
+<script>
+(function(){
+  const stage=document.getElementById('stage');
+  const panels=['p-net','p-vol','p-cc','d-net','d-bt','d-out'];
+  const mbFor={'p-net':'mb-net','p-vol':'mb-vol','p-cc':'mb-cc','d-net':'mb-cc','d-bt':'mb-cc','d-out':'mb-cc'};
+  let open=null;
+  function show(id){
+    open=(open===id)?null:id;
+    panels.forEach(p=>document.getElementById(p).classList.toggle('show',p===open));
+    ['mb-net','mb-vol','mb-cc'].forEach(m=>document.getElementById(m).classList.toggle('on',open&&mbFor[open]===m));
+    sync();
+  }
+  function sync(){
+    document.querySelectorAll('button[data-open]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.open===open));
+    document.querySelectorAll('button[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===stage.dataset.mode));
+    document.querySelectorAll('button[data-link]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.link===(stage.dataset.link||'eth')));
+  }
+  document.getElementById('mb-net').onclick=()=>show('p-net');
+  document.getElementById('mb-vol').onclick=()=>show('p-vol');
+  document.getElementById('mb-cc').onclick=()=>show(open&&mbFor[open]==='mb-cc'?open:'p-cc');
+  document.querySelectorAll('[data-det]').forEach(el=>el.addEventListener('click',e=>{e.stopPropagation();open=null;show(el.dataset.det);}));
+  document.querySelectorAll('[data-back]').forEach(el=>el.onclick=()=>{open=null;show('p-cc');});
+  document.querySelectorAll('button[data-open]').forEach(b=>b.onclick=()=>show(b.dataset.open));
+  document.querySelectorAll('button[data-mode]').forEach(b=>b.onclick=()=>{stage.dataset.mode=b.dataset.mode;document.getElementById('cc-dark').classList.toggle('on',b.dataset.mode==='dark');sync();});
+
+  // bağlantı türü
+  document.querySelectorAll('button[data-link]').forEach(b=>b.onclick=()=>{
+    stage.dataset.link=b.dataset.link;
+    const wifi=b.dataset.link==='wifi';
+    document.getElementById('mb-net-ic').setAttribute('href',wifi?'#i-wifi':'#i-eth');
+    const t=document.querySelector('[data-det="d-net"]');
+    t.querySelector('use').setAttribute('href',wifi?'#i-wifi':'#i-eth');
+    t.querySelector('.t1').textContent=wifi?'Wi‑Fi':'Ağ';
+    t.querySelector('.t2').textContent=wifi?'EvAğı_5G':'Ethernet';
+    document.querySelectorAll('.net').forEach(n=>{const on=wifi&&n.dataset.ssid==='EvAğı_5G';n.querySelector('.ic').classList.toggle('off',!on);});
+    sync();
+  });
+
+  // anahtarlar
+  function toggle(sw,list,off){sw.onclick=()=>{sw.classList.toggle('on');const on=sw.classList.contains('on');document.getElementById(list).style.display=on?'':'none';document.getElementById(off).style.display=on?'none':'';};}
+  toggle(document.getElementById('sw-wifi'),'wifi-list','wifi-off');
+  toggle(document.getElementById('sw-bt'),'bt-list','bt-off');
+
+  // ağa bağlan
+  document.querySelectorAll('.net').forEach(n=>n.onclick=()=>{
+    if(n.dataset.pw){n.querySelector('.grow').textContent=n.dataset.ssid+'  →  Windows ağ paneli açılır';setTimeout(()=>n.querySelector('.grow').textContent=n.dataset.ssid,1600);return;}
+    n.classList.add('busy');
+    setTimeout(()=>{n.classList.remove('busy');document.querySelectorAll('.net .ic').forEach(i=>i.classList.add('off'));n.querySelector('.ic').classList.remove('off');},900);
+  });
+  // bluetooth bağlan/kopar
+  document.querySelectorAll('.bt').forEach(n=>n.onclick=()=>{
+    n.classList.add('busy');
+    setTimeout(()=>{n.classList.remove('busy');const on=!n.classList.contains('sel');n.classList.toggle('sel',on);n.querySelector('.ic').classList.toggle('off',!on);n.querySelector('.t2').textContent=on?'Bağlı':'Bağlı değil';},900);
+  });
+  // çıkış cihazı (tüm listeler birlikte)
+  document.querySelectorAll('.out').forEach(o=>o.onclick=()=>{
+    const idx=[...o.parentNode.children].indexOf(o);
+    document.querySelectorAll('.outs').forEach(list=>[...list.children].forEach((c,i)=>{c.classList.toggle('sel',i===idx);c.querySelector('.ic').classList.toggle('off',i!==idx);}));
+  });
+  // kaydırıcılar (ses kaydırıcıları senkron)
+  document.querySelectorAll('.sl').forEach(sl=>{
+    const set=e=>{const r=sl.getBoundingClientRect();const v=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+      const targets=sl.classList.contains('vol')?document.querySelectorAll('.sl.vol i'):[sl.querySelector('i')];
+      targets.forEach(i=>i.style.width=(v*100)+'%');};
+    sl.addEventListener('pointerdown',e=>{sl.setPointerCapture(e.pointerId);set(e);sl.onpointermove=set;});
+    sl.addEventListener('pointerup',()=>sl.onpointermove=null);
+    sl.addEventListener('wheel',e=>{e.preventDefault();const i=sl.querySelector('i');const w=parseFloat(i.style.width)||0;const v=Math.max(0,Math.min(100,w-Math.sign(e.deltaY)*5));
+      (sl.classList.contains('vol')?document.querySelectorAll('.sl.vol i'):[i]).forEach(x=>x.style.width=v+'%');},{passive:false});
+  });
+  show('p-net');
+})();
+</script>

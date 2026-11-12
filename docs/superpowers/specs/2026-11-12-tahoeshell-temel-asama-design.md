@@ -92,7 +92,10 @@ Değerler (bulanıklık, köşe yarıçapları, opaklıklar, renkler) tek bir te
   - Logo simgesi (kullanıcı görseli; yoksa varsayılan basit simge). Menüsü: *Bu Bilgisayar Hakkında* (ms-settings:about), *Sistem Ayarları*, *Uyku*, *Yeniden Başlat…*, *Kapat…*, *Oturumu Kapat*, ayırıcı, *Oturum açınca başlat* (aç/kapa), *TahoeShell'den Çık*.
   - Aktif uygulamanın adı kalın (Gezgin ise "Gezgin"; ad, exe'nin dosya açıklamasından).
   - Genel menüler: Dosya, Düzen, Görünüm, Git, Pencere, Yardım — aktif pencereye uygulanan genel komutlar (ör. Pencere: Küçült/Büyüt/Kapat; Düzen: Geri Al/Kes/Kopyala/Yapıştır/Tümünü Seç kısayolları gönderir; Görünüm: Tam Ekran F11; Git: Masaüstü/Belgeler/İndirilenler/Bu Bilgisayar).
-- **Sağ taraf:** **Bildirim alanı simgeleri** (aşağıda), Wi‑Fi simgesi (tıklayınca ağ listesi), ses simgesi (tıklayınca ses kaydırıcısı + çıkış cihazı), denetim merkezi düğmesi (açıkken yarı saydam beyaz hap), tarih/saat ("Per 12 Kas 00:33" biçimi).
+- **Sağ taraf:** **Bildirim alanı simgeleri** (aşağıda), ağ simgesi (tıklayınca ağ paneli), ses simgesi (tıklayınca ses paneli), denetim merkezi düğmesi (açıkken yarı saydam beyaz hap), tarih/saat ("Per 12 Kas 00:33" biçimi). Panel açıkken simgesi de aynı yarı saydam hapla vurgulanır. Paneller onaylanan [assets/1c-paneller-taslak.html](assets/1c-paneller-taslak.html) taslağındaki gibidir.
+- **Ağ simgesi o anki bağlantıyı gösterir (kullanıcının onayladığı taslak):** kabloyla bağlıyken kablo (Ethernet) simgesi, yalnız Wi‑Fi bağlıyken Wi‑Fi simgesi (sinyal gücüne göre), hiçbiri yokken üstü çizili Wi‑Fi. Kullanıcının bilgisayarı kabloyla bağlı ve Wi‑Fi kartı boşta; her zaman Wi‑Fi simgesi hep "bağlı değil" görünürdü.
+- **Ağ paneli:** üstte kablolu bağlantı satırı (ad, "Bağlı · hız"; kablo yoksa gizli), ayırıcı, "Wi‑Fi" başlığı + anahtar, "Bilinen ağ(lar)" ve "Diğer ağlar" listeleri (simge, ad, kilit; bağlı olan mavi dairede, bağlanırken dönen gösterge), ayırıcı, "Ağ Ayarları…" (`ms-settings:network`). Wi‑Fi kapalıyken listenin yerinde "Wi‑Fi kapalı" yazar.
+- **Ses paneli:** "Ses" başlığı, ses kaydırıcısı (sürükleme + fare tekerleği), "Çıkış" başlığı altında çıkış cihazları (seçili olan mavi dairede ve onay işaretli; tıklayınca ses o cihaza geçer), ayırıcı, "Ses Ayarları…" (`ms-settings:sound`). Menü çubuğundaki ses simgesinin üstünde fare tekerleği de sesi değiştirir *(benim kararım)*.
 - **Açılır menüler:** cam yüzey, yuvarlak köşeli, seçili satır mavi (#2f6bff), klavye ile gezilebilir, dışarı tıklayınca kapanır.
 - **Bildirim alanı (tepsi) simgeleri (kullanıcının kararı):** Görev çubuğu gizlenince kaybolan arka plan uygulaması simgeleri (Discord, Steam, OneDrive, Defender…) macOS'taki menü çubuğu öğeleri gibi **sağ tarafta, Wi‑Fi'nin solunda** küçük simgeler olarak (uygulamanın kendi renkli simgesi) gösterilir. Sol tık / sağ tık / çift tık uygulamaya iletilir, böylece her uygulama kendi menüsünü açar; ipucu metni üzerine gelince cam baloncukta. Uygulama Explorer çalışırken kendi tepsi penceresini oluşturup `Shell_NotifyIcon` mesajlarını alarak ve Explorer'a ileterek (açık kaynak kabuklarda kullanılan yöntem) çalışır; Windows'un kendi Wi‑Fi/ses/pil simgeleri gösterilmez (bizim karşılıklarımız var). Simge çoksa en eski olanlar bir "»" düğmesinin altındaki açılır panele taşınır. Yalnızca aktif menü çubuğunda gösterilir *(benim kararım)*.
 - **Tam ekran:** Aynı monitörde tam ekran bir pencere (oyun/video) varsa o monitörün çubuğu gizlenir ve yer ayırmayı bırakır.
@@ -103,16 +106,19 @@ Menü çubuğundaki düğmeyle, o monitörün sağ üstünde açılır; büyüye
 
 | Satır | Sol | Sağ |
 |---|---|---|
-| 1 | Wi‑Fi (aç/kapa, ağ adı; ok → ağ listesi) | Şu an çalan (2 satır yükseklik): kapak, şarkı/sanatçı, geri/oynat‑durdur/ileri |
-| 2 | Bluetooth (aç/kapa; ok → eşleşmiş cihazlar) | ↑ |
+| 1 | Ağ (bağlantıya göre "Ağ · Ethernet" ya da "Wi‑Fi · ağ adı"; ok → ağ ayrıntısı) | Şu an çalan (2 satır yükseklik): kapak, şarkı/sanatçı, geri/oynat‑durdur/ileri |
+| 2 | Bluetooth (aç/kapa; ok → cihaz ayrıntısı) | ↑ |
 | 3 | Uçak modu (tüm radyolar) | Karanlık mod dairesi + Ekran görüntüsü dairesi |
 | 4 | Odak (rahatsız etme) — iki sütun | |
 | 5 | Ekran parlaklığı kaydırıcısı — iki sütun | |
-| 6 | Ses kaydırıcısı + çıkış cihazı seçimi — iki sütun | |
+| 6 | Ses kaydırıcısı + yanında ok (→ ses çıkışı ayrıntısı) — iki sütun | |
+
+**Ayrıntı görünümleri (onaylanan 1c taslağı):** Ağ kutusuna, Bluetooth kutusuna ya da ses kaydırıcısının yanındaki oka tıklayınca kutular kaybolur ve aynı köşede aynı genişlikte bir ayrıntı paneli büyüyerek açılır; sol üstteki "‹ Başlık" geri götürür, Esc önce geri gider, sonra kapatır *(benim kararım)*. Ağ ayrıntısı ağ paneliyle, ses çıkışı ayrıntısı ses paneliyle aynı içeriktedir. Bluetooth ayrıntısı: başlıkta anahtar, "Cihazlar" altında eşleşmiş cihazlar (tür simgesi, ad, "Bağlı · %pil" ya da "Bağlı değil"; tıklayınca bağlan/kopar, beklerken dönen gösterge), ayırıcı, "Bluetooth Ayarları…" (`ms-settings:bluetooth`). Kutuya tıklamak (ok dahil) ayrıntıyı açar; aç/kapa için kutunun soldaki dairesine tıklanır *(benim kararım, macOS'taki gibi)*.
 
 Çalışma şekli:
 
 - **Wi‑Fi:** `Windows.Devices.Radios` (aç/kapa), `Windows.Devices.WiFi.WiFiAdapter` (tarama, kayıtlı ağlara tek tıkla bağlanma). Windows 11 24H2'den beri ağ taramak ve ağ adını okumak için "Masaüstü uygulamalarının konumuna erişmesine izin ver" açık olmalı; kapalıysa listede bunu açan bir satır gösterilir. **Parola gerektiren yeni bir ağa** tıklanınca kendi metin kutumuzu yazmak yerine Windows'un ağ panelini (`ms-availablenetworks:`) açarız *(benim kararım: Composition'da metin girişi elle yazılması gereken büyük bir iş, bu nadir kullanılır)*.
+- **Kablolu bağlantı / hangi simge:** bağlı fiziksel Ethernet bağdaştırıcısı ve hızı `GetIfTable2` ile (sanal Hyper‑V/VPN bağdaştırıcıları sayılmaz); değişiklik `NotifyIpInterfaceChange` bildirimiyle (yoklama yok) *(benim kararım)*.
 - **Bluetooth:** `Radios` (aç/kapa), eşleşmiş cihazlar `Windows.Devices.Enumeration` ile listelenir; bağlan/kopar desteklenebildiği ölçüde.
 - **Uçak modu:** Windows'un uçak modunu açan genel bir API yok; tüm radyolar `Radios` ile kapatılır/açılır (davranış olarak eşdeğer).
 - **Şu an çalan:** `GlobalSystemMediaTransportControlsSessionManager`.
