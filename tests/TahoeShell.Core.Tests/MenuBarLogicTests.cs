@@ -1,0 +1,94 @@
+using TahoeShell.Core.MenuBar;
+
+namespace TahoeShell.Core.Tests;
+
+public class MenuBarLogicTests
+{
+    [Fact]
+    public void Clock_matches_taslak() =>
+        Assert.Equal("Per 12 Kas 00:33", ClockFormat.Format(new DateTime(2026, 11, 12, 0, 33, 0)));
+
+    [Fact]
+    public void Clock_uses_turkish_names_regardless_of_thread_culture()
+    {
+        var old = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            Assert.Equal("Cmt 1 Ağu 09:05", ClockFormat.Format(new DateTime(2026, 8, 1, 9, 5, 0)));
+        }
+        finally { Thread.CurrentThread.CurrentCulture = old; }
+    }
+
+    [Theory]
+    [InlineData(0.9, TextTone.Dark)]
+    [InlineData(0.6, TextTone.Dark)]
+    [InlineData(0.59, TextTone.Light)]
+    [InlineData(0.05, TextTone.Light)]
+    public void Tone_threshold(double lum, TextTone expected) => Assert.Equal(expected, TextToneRule.For(lum));
+
+    [Fact]
+    public void Unreadable_wallpaper_defaults_to_white() =>
+        Assert.Equal(TextTone.Light, TextToneRule.ForOrDefault(null));
+
+    [Fact]
+    public void Luminance_of_white_black_and_mid_gray()
+    {
+        Assert.Equal(1.0, TextToneRule.RelativeLuminance([255, 255, 255, 255]), 3);
+        Assert.Equal(0.0, TextToneRule.RelativeLuminance([0, 0, 0, 255]), 3);
+        Assert.Equal(0.2159, TextToneRule.RelativeLuminance([128, 128, 128, 255]), 3); // sRGB 128 → doğrusal 0,2159
+    }
+
+    [Fact]
+    public void Luminance_averages_pixels_bgra_order()
+    {
+        // 1 saf mavi (BGRA: 255,0,0) + 1 saf kırmızı (0,0,255)
+        double l = TextToneRule.RelativeLuminance([255, 0, 0, 255, 0, 0, 255, 255]);
+        Assert.Equal((0.0722 + 0.2126) / 2, l, 4);
+    }
+
+    [Fact]
+    public void Layout_hides_rightmost_menus_first_and_never_logo_or_app()
+    {
+        var left = new BarItem[] { new("logo", 15), new("app", 60), new("Dosya", 40), new("Düzen", 40), new("Yardım", 45) };
+        var right = new BarItem[] { new("clock", 110) };
+        var r = MenuBarLayout.Arrange(left, right, 330);
+        Assert.Contains("Yardım", r.Hidden);
+        Assert.Contains("Düzen", r.Hidden);
+        Assert.DoesNotContain("Dosya", r.Hidden);
+        Assert.DoesNotContain("logo", r.Hidden);
+        Assert.DoesNotContain("app", r.Hidden);
+    }
+
+    [Fact]
+    public void Layout_positions_left_and_right_items()
+    {
+        var r = MenuBarLayout.Arrange([new("logo", 15), new("app", 60)], [new("a", 20), new("clock", 110)], 1000);
+        Assert.Equal(16, r.X["logo"], 3);
+        Assert.Equal(16 + 15 + 17, r.X["app"], 3);
+        Assert.Equal(1000 - 16 - 110, r.X["clock"], 3);
+        Assert.Equal(1000 - 16 - 110 - 15 - 20, r.X["a"], 3);
+        Assert.Empty(r.Hidden);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\explorer.exe", null, "Gezgin")]
+    [InlineData(@"C:\Windows\EXPLORER.EXE", "Windows Gezgini", "Gezgin")]
+    [InlineData(@"C:\x\chrome.exe", "Google Chrome", "Google Chrome")]
+    [InlineData(@"C:\x\steam.exe", "", "Steam")]
+    [InlineData(@"C:\x\steam.exe", "   ", "Steam")]
+    [InlineData(@"C:\x\ıslak.exe", null, "Islak")]
+    [InlineData(@"C:\x\iyi.exe", null, "İyi")]
+    public void App_name(string path, string? desc, string expected) =>
+        Assert.Equal(expected, AppName.Display(path, desc));
+
+    [Fact]
+    public void Fullscreen_rule()
+    {
+        var mon = new Rect(0, 0, 2560, 1440);
+        Assert.True(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, false));
+        Assert.True(FullscreenRule.IsFullscreen(new(-8, -8, 2568, 1448), mon, false)); // kenarlık taşması
+        Assert.False(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, true));   // masaüstü
+        Assert.False(FullscreenRule.IsFullscreen(new(0, 28, 2560, 1440), mon, false)); // büyütülmüş
+    }
+}

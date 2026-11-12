@@ -1,0 +1,136 @@
+using System.Globalization;
+
+namespace TahoeShell.Core.MenuBar;
+
+/// <summary>Piksel dikdörtgeni (sağ/alt hariç).</summary>
+public readonly record struct Rect(int Left, int Top, int Right, int Bottom)
+{
+    public int Width => Right - Left;
+    public int Height => Bottom - Top;
+}
+
+/// <summary>Menü çubuğu saati: "Per 12 Kas 00:33" (tr-TR, iş parçacığı kültüründen bağımsız).</summary>
+public static class ClockFormat
+{
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    public static string Format(DateTime local) => local.ToString("ddd d MMM HH:mm", Turkish);
+}
+
+/// <summary>Menü çubuğu yazısının tonu: açık (beyaz) ya da koyu.</summary>
+public enum TextTone { Light, Dark }
+
+public static class TextToneRule
+{
+    /// <summary>Bu parlaklıktan itibaren arka plan açık sayılır ve koyu yazı seçilir.</summary>
+    public const double DarkTextThreshold = 0.6;
+
+    public static TextTone For(double meanRelativeLuminance) =>
+        meanRelativeLuminance >= DarkTextThreshold ? TextTone.Dark : TextTone.Light;
+
+    /// <summary>Duvar kağıdı okunamadıysa beyaz yazı (gölgeyle her zeminde okunur).</summary>
+    public static TextTone ForOrDefault(double? meanRelativeLuminance) =>
+        meanRelativeLuminance is { } l ? For(l) : TextTone.Light;
+
+    /// <summary>BGRA piksellerin ortalama göreli parlaklığı (sRGB → doğrusal, Rec. 709 katsayıları).</summary>
+    public static double RelativeLuminance(ReadOnlySpan<byte> bgra)
+    {
+        int count = bgra.Length / 4;
+        if (count == 0) return 0;
+        double sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int o = i * 4;
+            sum += 0.0722 * Linear(bgra[o]) + 0.7152 * Linear(bgra[o + 1]) + 0.2126 * Linear(bgra[o + 2]);
+        }
+        return sum / count;
+    }
+
+    private static readonly double[] LinearTable = BuildTable();
+
+    private static double Linear(byte c) => LinearTable[c];
+
+    private static double[] BuildTable()
+    {
+        var t = new double[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double s = i / 255.0;
+            t[i] = s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+        }
+        return t;
+    }
+}
+
+/// <summary>Menü çubuğundaki bir öğe ve DIP cinsinden genişliği.</summary>
+public readonly record struct BarItem(string Id, float WidthDip);
+
+public sealed record MenuBarLayoutResult(IReadOnlyDictionary<string, float> X, IReadOnlyList<string> Hidden);
+
+public static class MenuBarLayout
+{
+    public const float EdgeMargin = 16, LeftGap = 17, RightGap = 15;
+
+    /// <summary>
+    /// Sol öğeler soldan, sağ öğeler sağdan dizilir. Sol taraf sağ tarafa yetişirse sol genel menüler
+    /// sağdan başlayarak gizlenir; ilk iki sol öğe (logo, uygulama adı) asla gizlenmez.
+    /// </summary>
+    public static MenuBarLayoutResult Arrange(IReadOnlyList<BarItem> left, IReadOnlyList<BarItem> right, float barWidthDip)
+    {
+        var x = new Dictionary<string, float>();
+        float rx = barWidthDip - EdgeMargin;
+        for (int i = right.Count - 1; i >= 0; i--)
+        {
+            rx -= right[i].WidthDip;
+            x[right[i].Id] = rx;
+            if (i > 0) rx -= RightGap;
+        }
+        float limit = right.Count > 0 ? rx - LeftGap : barWidthDip - EdgeMargin;
+
+        int visible = left.Count;
+        while (visible > 2 && LeftEnd(left, visible) > limit) visible--;
+
+        float lx = EdgeMargin;
+        for (int i = 0; i < visible; i++)
+        {
+            x[left[i].Id] = lx;
+            lx += left[i].WidthDip + LeftGap;
+        }
+        var hidden = new List<string>();
+        for (int i = visible; i < left.Count; i++) hidden.Add(left[i].Id);
+        return new MenuBarLayoutResult(x, hidden);
+    }
+
+    private static float LeftEnd(IReadOnlyList<BarItem> left, int count)
+    {
+        float end = EdgeMargin;
+        for (int i = 0; i < count; i++) end += left[i].WidthDip + (i > 0 ? LeftGap : 0);
+        return end;
+    }
+}
+
+public static class AppName
+{
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Aktif uygulamanın menü çubuğunda görünen adı.</summary>
+    public static string Display(string exePath, string? fileDescription)
+    {
+        string file = Path.GetFileName(exePath);
+        if (file.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return "Gezgin";
+        if (!string.IsNullOrWhiteSpace(fileDescription)) return fileDescription.Trim();
+
+        string name = Path.GetFileNameWithoutExtension(file);
+        if (name.Length == 0) return name;
+        return char.ToUpper(name[0], Turkish) + name[1..];
+    }
+}
+
+public static class FullscreenRule
+{
+    /// <summary>Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil) ve masaüstü/kabuk değilse.</summary>
+    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell) =>
+        !isDesktopOrShell &&
+        window.Left <= monitor.Left && window.Top <= monitor.Top &&
+        window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+}
