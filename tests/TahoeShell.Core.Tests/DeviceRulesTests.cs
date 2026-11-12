@@ -43,6 +43,15 @@ public class DeviceRulesTests
         Assert.Equal(("Chrome", ""), DeviceRules.NowPlaying("", null, "Chrome", true));
     }
 
+    [Theory]
+    [InlineData("Chrome", "Chrome")]
+    [InlineData("Spotify.exe", "Spotify")]
+    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify")]
+    [InlineData("308046B0AF4A39CB", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void Media_app_name(string? aumid, string? expected) => Assert.Equal(expected, DeviceRules.MediaAppName(aumid));
+
     [Fact]
     public void Brightness_mapping()
     {

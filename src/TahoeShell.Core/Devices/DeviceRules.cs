@@ -37,6 +37,19 @@ public static class DeviceRules
         return (title, string.IsNullOrWhiteSpace(artist) ? app ?? "" : artist);
     }
 
+    /// <summary>
+    /// Medya oturumunun uygulama kimliğinden (AUMID) görünen ad: "Spotify.exe" → "Spotify", paketli uygulamada
+    /// "!" sonrası; Firefox gibi anlamsız onaltılık kimlikler için null.
+    /// </summary>
+    public static string? MediaAppName(string? aumid)
+    {
+        if (string.IsNullOrWhiteSpace(aumid)) return null;
+        string name = aumid.Contains('!') ? aumid[(aumid.LastIndexOf('!') + 1)..] : aumid;
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        if (name.Length >= 12 && name.All(Uri.IsHexDigit)) return null;
+        return name.Length == 0 ? null : name;
+    }
+
     public static uint ToMonitor(float level, uint min, uint max) =>
         (uint)MathF.Round(min + Math.Clamp(level, 0f, 1f) * (max - min));
 
