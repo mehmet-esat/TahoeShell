@@ -50,6 +50,7 @@ internal static class Program
             host.Exiting += Restore;
             using var menuBars = new MenuBar.MenuBarManager(host);
             using var menus = new MenuBar.MenuBarController(host, menuBars);
+            using var panels = new Panels.PanelController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

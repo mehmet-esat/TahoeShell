@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using TahoeShell.Core.Config;
 using TahoeShell.Core.Theming;
 using TahoeShell.Interop;
@@ -51,6 +51,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
         Config = ConfigStore.Load();
 
         ComInterop.CreateDispatcherQueueForCurrentThread();
+        _dispatcher = Windows.System.DispatcherQueue.GetForCurrentThread();
         Compositor = new Compositor();
         Drawing = new DrawingDevice(Compositor);
 
@@ -91,6 +92,18 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
         Exiting?.Invoke();
         PInvoke.PostQuitMessage(0);
     }
+
+    private readonly Windows.System.DispatcherQueue _dispatcher;
+
+    /// <summary>
+    /// İşi UI iş parçacığında çalıştırır (WinRT/COM tamamlanmaları ve bildirimleri buradan geçer).
+    /// Hata kabuğu kapatmaz, günlüğe yazılır. Kapanış sırasında kuyruğa alınamazsa sessizce bırakılır.
+    /// </summary>
+    public void Post(Action action) => _dispatcher.TryEnqueue(() =>
+    {
+        try { action(); }
+        catch (Exception e) { LogError(e); }
+    });
 
     public void LogError(Exception e)
     {

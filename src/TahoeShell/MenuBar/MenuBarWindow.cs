@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using TahoeShell.Core.MenuBar;
 using TahoeShell.Core.Theming;
 using TahoeShell.Hosting;
@@ -96,7 +96,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
         foreach (var title in MenuTitles) AddText(_left, title, title, FontWeight.Regular);
 
         // Sağ
-        AddIcon(_right, "wifi", new IconVisual(host, Glyphs.WiFi, default), recolor: true);
+        _network = new IconVisual(host, Glyphs.Ethernet, default);
+        AddIcon(_right, "network", _network, recolor: true);
         AddIcon(_right, "volume", new IconVisual(host, Glyphs.Volume, default), recolor: true);
         AddIcon(_right, "cc", new IconVisual(host, Glyphs.ControlCenter, default), recolor: true);
         _clock = AddText(_right, "clock", ClockFormat.Format(DateTime.Now), FontWeight.Regular);
@@ -347,6 +348,28 @@ internal sealed class MenuBarWindow : SurfaceWindow
         UpdateHover();
     }
 
+    private IconVisual _network = null!;
+
+    /// <summary>Ağ simgesini o anki bağlantıya göre değiştirir (kablo / Wi‑Fi sinyal gücü / kapalı).</summary>
+    public void SetNetworkGlyph(Glyphs.Glyph glyph)
+    {
+        if (_network.Glyph == glyph) return;
+        _network.Glyph = glyph;
+        Layout();
+    }
+
+    /// <summary>Öğenin vurgu hapının sağ kenarı (ekran pikseli); paneller buraya sağa yaslanır.</summary>
+    public bool TryGetItemRight(string id, out int screenRightPx)
+    {
+        screenRightPx = 0;
+        if (!_hitDip.TryGetValue(id, out var hit)) return false;
+        screenRightPx = Monitor.Bounds.Left + (int)MathF.Round((hit.X + hit.W + HoverPadDip) * Scale);
+        return true;
+    }
+
+    /// <summary>Fare tekerleği bir öğenin üstünde döndü (ses simgesi: ses düzeyi).</summary>
+    public event Action<MenuBarWindow, string, int>? ItemWheel;
+
     public bool TryGetItemAnchor(string id, out System.Drawing.Point screenBottomLeft)
     {
         screenBottomLeft = default;
@@ -389,6 +412,15 @@ internal sealed class MenuBarWindow : SurfaceWindow
                 if (HitTest(l) is { } id && TryGetItemAnchor(id, out var anchor))
                     ItemClicked?.Invoke(this, id, anchor);
                 return 0;
+
+            case PInvoke.WM_MOUSEWHEEL:
+            {
+                // Tekerlek konumu ekran koordinatı; isabet testi pencere içi x bekler.
+                int clientX = (short)(l.Value & 0xFFFF) - Bounds.left;
+                if (HitTest(new LPARAM((nint)(clientX & 0xFFFF))) is { } wid)
+                    ItemWheel?.Invoke(this, wid, (short)((w.Value >> 16) & 0xFFFF));
+                return 0;
+            }
         }
         handled = false;
         return 0;

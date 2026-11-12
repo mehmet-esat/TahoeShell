@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
 using TahoeShell.Core.Theming;
@@ -22,9 +22,10 @@ namespace TahoeShell.MenuBar;
 internal sealed unsafe class IconVisual : IDisposable
 {
     private readonly ShellHost _host;
-    private readonly Glyphs.Glyph? _glyph;
+    private Glyphs.Glyph? _glyph;
     private readonly string? _imagePath;
-    private readonly Vector2 _sizeDip;
+    private readonly ReadOnlyMemory<byte> _imageBytes;
+    private Vector2 _sizeDip;
     private readonly CompositionSurfaceBrush _brush;
     private CompositionDrawingSurface? _surface;
     private Rgba _color;
@@ -34,16 +35,25 @@ internal sealed unsafe class IconVisual : IDisposable
     public Vector2 SizeDip => _sizeDip;
 
     public IconVisual(ShellHost host, Glyphs.Glyph glyph, Rgba color)
-        : this(host, glyph, null, new Vector2(glyph.WidthDip, glyph.HeightDip), color) { }
+        : this(host, glyph, null, default, new Vector2(glyph.WidthDip, glyph.HeightDip), color) { }
+
+    /// <summary>Simgeyi verilen boyutta çizer (paneller; menü çubuğu simgenin kendi boyutunu kullanır).</summary>
+    public IconVisual(ShellHost host, Glyphs.Glyph glyph, Rgba color, Vector2 sizeDip)
+        : this(host, glyph, null, default, sizeDip, color) { }
 
     public IconVisual(ShellHost host, string imagePath, Vector2 sizeDip)
-        : this(host, null, imagePath, sizeDip, default) { }
+        : this(host, null, imagePath, default, sizeDip, default) { }
 
-    private IconVisual(ShellHost host, Glyphs.Glyph? glyph, string? imagePath, Vector2 sizeDip, Rgba color)
+    /// <summary>Bellekteki kodlanmış görsel (PNG/JPEG; şu an çalan kapağı).</summary>
+    public IconVisual(ShellHost host, ReadOnlyMemory<byte> encodedImage, Vector2 sizeDip)
+        : this(host, null, null, encodedImage, sizeDip, default) { }
+
+    private IconVisual(ShellHost host, Glyphs.Glyph? glyph, string? imagePath, ReadOnlyMemory<byte> imageBytes, Vector2 sizeDip, Rgba color)
     {
         _host = host;
         _glyph = glyph;
         _imagePath = imagePath;
+        _imageBytes = imageBytes;
         _sizeDip = sizeDip;
         _color = color;
         _brush = host.Compositor.CreateSurfaceBrush();
@@ -58,6 +68,19 @@ internal sealed unsafe class IconVisual : IDisposable
 
     public Rgba Color { get => _color; set { if (_color != value) { _color = value; Redraw(); } } }
     public float Scale { get => _scale; set { if (_scale != value) { _scale = value; Redraw(); } } }
+
+    /// <summary>Çizilen simge (ör. ağ simgesi bağlantıya göre değişir). Yalnızca simgeyle kurulmuş görsellerde.</summary>
+    public Glyphs.Glyph? Glyph
+    {
+        get => _glyph;
+        set { if (_glyph != value && _glyph != null && value != null) { _glyph = value; Redraw(); } }
+    }
+
+    public Vector2 Size
+    {
+        get => _sizeDip;
+        set { if (_sizeDip != value) { _sizeDip = value; Redraw(); } }
+    }
 
     /// <summary>Menü çubuğundaki metinlerle aynı hafif gölge.</summary>
     public void EnableShadow()
@@ -112,7 +135,7 @@ internal sealed unsafe class IconVisual : IDisposable
             var t = new D2D_MATRIX_3X2_F { Anonymous = new() { Anonymous1 = new() { m11 = 1, m22 = 1, dx = ox, dy = oy } } };
             ctx->SetTransform(&t);
             if (_glyph != null) DrawSvg(ctx, pw, ph);
-            else if (_imagePath != null) DrawImage(ctx, pw, ph);
+            else if (_imagePath != null || !_imageBytes.IsEmpty) DrawImage(ctx, pw, ph);
         }
         finally
         {
@@ -156,9 +179,19 @@ internal sealed unsafe class IconVisual : IDisposable
             Guid clsid = PInvoke.CLSID_WICImagingFactory;
             Guid iid = IWICImagingFactory.IID_Guid;
             PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&factory).ThrowOnFailure();
-            fixed (char* p = _imagePath)
-                decoder = factory->CreateDecoderFromFilename(p, null, GENERIC_ACCESS_RIGHTS.GENERIC_READ,
-                    WICDecodeOptions.WICDecodeMetadataCacheOnDemand);
+            if (_imagePath != null)
+            {
+                fixed (char* p = _imagePath)
+                    decoder = factory->CreateDecoderFromFilename(p, null, GENERIC_ACCESS_RIGHTS.GENERIC_READ,
+                        WICDecodeOptions.WICDecodeMetadataCacheOnDemand);
+            }
+            else
+            {
+                IStream* stream = PInvoke.SHCreateMemStream(_imageBytes.Span);
+                if (stream == null) throw new OutOfMemoryException();
+                try { decoder = factory->CreateDecoderFromStream(stream, null, WICDecodeOptions.WICDecodeMetadataCacheOnLoad); }
+                finally { stream->Release(); }
+            }
             decoder->GetFrame(0, &frame);
             factory->CreateFormatConverter(&converter);
             Guid pbgra = PInvoke.GUID_WICPixelFormat32bppPBGRA;

@@ -142,3 +142,11 @@ TOKEN_PRIVILEGES
 SE_SHUTDOWN_NAME
 GetCurrentProcess
 WM_KEYUP
+// 1c panelleri
+SetCapture
+ReleaseCapture
+WM_MOUSEWHEEL
+WM_CAPTURECHANGED
+SystemParametersInfo
+DWRITE_TRIMMING
+IDWriteInlineObject

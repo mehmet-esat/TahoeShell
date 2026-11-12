@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using System.Runtime.InteropServices;
 using TahoeShell.Core.Theming;
 using TahoeShell.Hosting;
@@ -56,6 +56,11 @@ internal sealed unsafe class TextVisual : IDisposable
     public Rgba Color { get => _color; set { if (_color != value) { _color = value; Redraw(); } } }
     public float Scale { get => _scale; set { if (_scale != value) { _scale = value; Redraw(); } } }
 
+    /// <summary>En fazla genişlik (DIP); aşan metin sonunda "…" ile kısaltılır. 0 = sınırsız.</summary>
+    public float MaxWidthDip { get => _maxWidthDip; set { if (_maxWidthDip != value) { _maxWidthDip = value; Redraw(); } } }
+
+    private float _maxWidthDip;
+
     /// <summary>Menü çubuğu için hafif, bulanık metin gölgesi (taslak: 0 0 6px rgba(0,0,0,.18)).</summary>
     public bool Shadow
     {
@@ -80,6 +85,7 @@ internal sealed unsafe class TextVisual : IDisposable
         var dw = _host.Drawing.DWrite;
         IDWriteTextFormat* fmt = null;
         IDWriteTextLayout* layout = null;
+        IDWriteInlineObject* ellipsis = null;
         try
         {
             fixed (char* family = "Segoe UI Variable Text")
@@ -87,13 +93,22 @@ internal sealed unsafe class TextVisual : IDisposable
                 dw->CreateTextFormat(family, null, (DWRITE_FONT_WEIGHT)(int)_weight,
                     DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL,
                     _sizeDip * _scale, locale, &fmt);
+            float maxWidth = 16384;
+            if (_maxWidthDip > 0)
+            {
+                maxWidth = _maxWidthDip * _scale;
+                fmt->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP);
+                dw->CreateEllipsisTrimmingSign(fmt, &ellipsis);
+                var trimming = new DWRITE_TRIMMING { granularity = DWRITE_TRIMMING_GRANULARITY.DWRITE_TRIMMING_GRANULARITY_CHARACTER };
+                fmt->SetTrimming(&trimming, ellipsis);
+            }
             fixed (char* str = _text)
-                dw->CreateTextLayout(str, (uint)_text.Length, fmt, 16384, 16384, &layout);
+                dw->CreateTextLayout(str, (uint)_text.Length, fmt, maxWidth, 16384, &layout);
 
             DWRITE_TEXT_METRICS m;
             layout->GetMetrics(&m);
             // Tam piksele yuvarla (bulanık metin olmasın); kenar yumuşatması için 1 px pay.
-            int pw = Math.Max(1, (int)MathF.Ceiling(m.widthIncludingTrailingWhitespace) + 2);
+            int pw = Math.Max(1, (int)MathF.Ceiling(MathF.Min(m.widthIncludingTrailingWhitespace, maxWidth)) + 2);
             int ph = Math.Max(1, (int)MathF.Ceiling(m.height) + 2);
             Visual.Size = new Vector2(pw, ph);
             SizeDip = new Vector2(pw, ph) / _scale;
@@ -116,6 +131,7 @@ internal sealed unsafe class TextVisual : IDisposable
         finally
         {
             if (layout != null) layout->Release();
+            if (ellipsis != null) ellipsis->Release();
             if (fmt != null) fmt->Release();
         }
     }
