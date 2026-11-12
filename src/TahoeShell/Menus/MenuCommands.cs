@@ -1,0 +1,154 @@
+using System.Diagnostics;
+using TahoeShell.Core.Menus;
+using TahoeShell.Hosting;
+using TahoeShell.Startup;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.System.Shutdown;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
+using Windows.Win32.UI.Shell;
+
+namespace TahoeShell.Menus;
+
+/// <summary>
+/// Menü çubuğundaki menülerin içerikleri (spec 7.3). Komutlar, menü açılmadan önce ön planda olan
+/// pencereye (<c>target</c>) uygulanır; menü kapanırken odak ona geri verildiği için kısayollar ona gider.
+/// </summary>
+internal static unsafe class MenuCommands
+{
+    private const uint SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_RESTORE = 0xF120, SC_CLOSE = 0xF060;
+
+    /// <summary>Onay isteyen komutlar için ikinci bir küçük menü açar (başlık + onay + vazgeç).</summary>
+    public delegate void Confirm(string question, string confirmText, Action action);
+
+    public static IReadOnlyList<MenuItem> Logo(ShellHost host, Confirm confirm) =>
+    [
+        new("Bu Bilgisayar Hakkında", () => Open("ms-settings:about")),
+        new("Sistem Ayarları…", () => Open("ms-settings:")),
+        MenuItem.Separator,
+        new("Uyku", () => PInvoke.SetSuspendState(false, false, false)),
+        new("Yeniden Başlat…", () => confirm("Bilgisayar şimdi yeniden başlatılsın mı?", "Yeniden Başlat",
+            () => Run("shutdown.exe", "/r /t 0"))),
+        new("Kapat…", () => confirm("Bilgisayar şimdi kapatılsın mı?", "Kapat",
+            () => Run("shutdown.exe", "/s /t 0"))),
+        MenuItem.Separator,
+        new("Oturumu Kapat…", () => confirm("Oturum şimdi kapatılsın mı?", "Oturumu Kapat",
+            () => PInvoke.ExitWindowsEx(EXIT_WINDOWS_FLAGS.EWX_LOGOFF, 0))),
+        MenuItem.Separator,
+        new("Oturum açınca başlat", () => AutoStart.Set(!AutoStart.IsEnabled()), IsChecked: AutoStart.IsEnabled()),
+        new("TahoeShell'den Çık", host.Exit),
+    ];
+
+    /// <summary>Uygulama adı menüsü (macOS'taki uygulama menüsünün genel karşılığı).</summary>
+    public static IReadOnlyList<MenuItem> App(string appName, HWND target) =>
+    [
+        new($"{appName} Gizle", () => SysCommand(target, SC_MINIMIZE)),
+        MenuItem.Separator,
+        new($"{appName} Uygulamasından Çık", () => SysCommand(target, SC_CLOSE)),
+    ];
+
+    public static IReadOnlyList<MenuItem> File(HWND target) =>
+    [
+        new("Yeni Pencere", () => Keys(target, VIRTUAL_KEY.VK_N), Shortcut: "Ctrl+N"),
+        new("Kapat", () => Keys(target, VIRTUAL_KEY.VK_W), Shortcut: "Ctrl+W"),
+    ];
+
+    public static IReadOnlyList<MenuItem> Edit(HWND target) =>
+    [
+        new("Geri Al", () => Keys(target, VIRTUAL_KEY.VK_Z), Shortcut: "Ctrl+Z"),
+        MenuItem.Separator,
+        new("Kes", () => Keys(target, VIRTUAL_KEY.VK_X), Shortcut: "Ctrl+X"),
+        new("Kopyala", () => Keys(target, VIRTUAL_KEY.VK_C), Shortcut: "Ctrl+C"),
+        new("Yapıştır", () => Keys(target, VIRTUAL_KEY.VK_V), Shortcut: "Ctrl+V"),
+        new("Tümünü Seç", () => Keys(target, VIRTUAL_KEY.VK_A), Shortcut: "Ctrl+A"),
+    ];
+
+    public static IReadOnlyList<MenuItem> View(HWND target) =>
+    [
+        new("Tam Ekran", () => Keys(target, VIRTUAL_KEY.VK_F11, ctrl: false), Shortcut: "F11"),
+    ];
+
+    public static IReadOnlyList<MenuItem> Go() =>
+    [
+        new("Masaüstü", () => OpenKnownFolder(PInvoke.FOLDERID_Desktop)),
+        new("Belgeler", () => OpenKnownFolder(PInvoke.FOLDERID_Documents)),
+        new("İndirilenler", () => OpenKnownFolder(PInvoke.FOLDERID_Downloads)),
+        MenuItem.Separator,
+        new("Bu Bilgisayar", () => Run("explorer.exe", "shell:MyComputerFolder")),
+    ];
+
+    public static IReadOnlyList<MenuItem> Window(HWND target) =>
+    [
+        new("Küçült", () => SysCommand(target, SC_MINIMIZE)),
+        new(PInvoke.IsZoomed(target) ? "Önceki Boyut" : "Büyüt",
+            () => SysCommand(target, PInvoke.IsZoomed(target) ? SC_RESTORE : SC_MAXIMIZE)),
+        MenuItem.Separator,
+        new("Kapat", () => SysCommand(target, SC_CLOSE)),
+    ];
+
+    public static IReadOnlyList<MenuItem> Help() =>
+    [
+        new("Windows Yardımı", () => Open("https://support.microsoft.com")),
+    ];
+
+    /// <summary>Menü başlığı kimliğinden içerik.</summary>
+    public static IReadOnlyList<MenuItem>? For(string id, ShellHost host, string appName, HWND target, Confirm confirm) => id switch
+    {
+        "logo" => Logo(host, confirm),
+        "app" => App(appName, target),
+        "Dosya" => File(target),
+        "Düzen" => Edit(target),
+        "Görünüm" => View(target),
+        "Git" => Go(),
+        "Pencere" => Window(target),
+        "Yardım" => Help(),
+        _ => null,
+    };
+
+    // ---- yardımcılar ----
+
+    private static void SysCommand(HWND target, uint command)
+    {
+        if (!target.IsNull) PInvoke.PostMessage(target, PInvoke.WM_SYSCOMMAND, command, 0);
+    }
+
+    /// <summary>Hedef pencereye (öne alınmış olmalı) Ctrl+tuş ya da tek tuş gönderir.</summary>
+    private static void Keys(HWND target, VIRTUAL_KEY key, bool ctrl = true)
+    {
+        if (target.IsNull) return;
+        PInvoke.SetForegroundWindow(target);
+        Span<INPUT> inputs = stackalloc INPUT[4];
+        int n = 0;
+        if (ctrl) inputs[n++] = Key(VIRTUAL_KEY.VK_CONTROL, up: false);
+        inputs[n++] = Key(key, up: false);
+        inputs[n++] = Key(key, up: true);
+        if (ctrl) inputs[n++] = Key(VIRTUAL_KEY.VK_CONTROL, up: true);
+        PInvoke.SendInput(inputs[..n], sizeof(INPUT));
+    }
+
+    private static INPUT Key(VIRTUAL_KEY vk, bool up) => new()
+    {
+        type = INPUT_TYPE.INPUT_KEYBOARD,
+        Anonymous = new() { ki = new KEYBDINPUT { wVk = vk, dwFlags = up ? KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP : 0 } },
+    };
+
+    private static void OpenKnownFolder(Guid folder)
+    {
+        PWSTR path;
+        if (PInvoke.SHGetKnownFolderPath(&folder, KNOWN_FOLDER_FLAG.KF_FLAG_DEFAULT, HANDLE.Null, &path).Failed) return;
+        try { Run("explorer.exe", $"\"{path}\""); }
+        finally { PInvoke.CoTaskMemFree(path); }
+    }
+
+    private static void Open(string uri)
+    {
+        try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    private static void Run(string exe, string args)
+    {
+        try { Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true }); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+}

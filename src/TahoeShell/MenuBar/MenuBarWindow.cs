@@ -84,6 +84,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
         _appBar = new AppBar(Handle, AppBarCallback);
         _appBar.PositionChanged += r => { SetBounds(r); Layout(); };
+        _appBar.FullscreenChanged += _ => UpdateFullscreen();
         SetBounds(_appBar.Reserve(monitor.Bounds, HeightPx));
 
         _clockTimer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -96,6 +97,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         RefreshTone();
         ApplyActive(animate: false);
         Show();
+        UpdateFullscreen();
     }
 
     private int HeightPx => (int)MathF.Round(HeightDip * Scale);
@@ -160,7 +162,51 @@ internal sealed class MenuBarWindow : SurfaceWindow
         _appName.Text = _tracker.AppDisplayName;
         Layout();
         ApplyActive(animate: true);
+        UpdateFullscreen();
     }
+
+    // ---- Tam ekran (spec 7.3) ----
+
+    private bool _fullscreenHidden;
+
+    /// <summary>
+    /// Bu monitörde tam ekran bir pencere (oyun, video) öndeyse çubuk gizlenir ve yer ayırmayı bırakır.
+    /// ABN_FULLSCREENAPP monitöre özgü olmadığı ve bazı oyunlar göndermediği için ön plan penceresi
+    /// her değişimde ayrıca <see cref="FullscreenRule"/> ile denetlenir.
+    /// </summary>
+    private unsafe void UpdateFullscreen()
+    {
+        bool fullscreen = false;
+        HWND fg = _tracker.Foreground;
+        if (!fg.IsNull && _tracker.MonitorHandle == Monitor.Handle && PInvoke.GetWindowRect(fg, out RECT r))
+        {
+            bool shell = fg == PInvoke.GetShellWindow() || IsDesktopClass(fg);
+            fullscreen = FullscreenRule.IsFullscreen(new Rect(r.left, r.top, r.right, r.bottom), Monitor.Bounds, shell);
+        }
+        if (fullscreen == _fullscreenHidden) return;
+        _fullscreenHidden = fullscreen;
+        if (fullscreen)
+        {
+            Hide();
+            _appBar.Release();
+        }
+        else
+        {
+            SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
+            Show();
+        }
+    }
+
+    private static unsafe bool IsDesktopClass(HWND hwnd)
+    {
+        Span<char> buf = stackalloc char[32];
+        int n = PInvoke.GetClassName(hwnd, buf);
+        var name = buf[..Math.Max(n, 0)];
+        return name.SequenceEqual("Progman") || name.SequenceEqual("WorkerW");
+    }
+
+    /// <summary>Tam ekran nedeniyle gizli mi.</summary>
+    public bool IsFullscreenHidden => _fullscreenHidden;
 
     private void ApplyActive(bool animate)
     {

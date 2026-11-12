@@ -24,12 +24,19 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
     /// <summary>DPI ölçeği (1 = %100).</summary>
     public float Scale { get; private set; }
 
-    protected SurfaceWindow(ShellHost host, RECT boundsPx)
+    private readonly bool _activatable;
+
+    /// <param name="activatable">
+    /// true: pencere odak alabilir (klavyeyle gezilen açılır menüler). Varsayılan: odak çalmaz.
+    /// </param>
+    protected SurfaceWindow(ShellHost host, RECT boundsPx, bool activatable = false)
     {
         Host = host;
-        Handle = WindowRouter.Create("TahoeShell.Surface",
-            WINDOW_EX_STYLE.WS_EX_NOREDIRECTIONBITMAP | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW |
-            WINDOW_EX_STYLE.WS_EX_TOPMOST | WINDOW_EX_STYLE.WS_EX_NOACTIVATE,
+        _activatable = activatable;
+        var ex = WINDOW_EX_STYLE.WS_EX_NOREDIRECTIONBITMAP | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | WINDOW_EX_STYLE.WS_EX_TOPMOST;
+        if (!activatable) ex |= WINDOW_EX_STYLE.WS_EX_NOACTIVATE;
+        Bounds = boundsPx;
+        Handle = WindowRouter.Create("TahoeShell.Surface", ex,
             WINDOW_STYLE.WS_POPUP,
             boundsPx.left, boundsPx.top, boundsPx.right - boundsPx.left, boundsPx.bottom - boundsPx.top);
         WindowRouter.Register(Handle, this);
@@ -48,15 +55,21 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
 
     public void Hide() => PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_HIDE);
 
-    public void SetBounds(RECT px) =>
+    public void SetBounds(RECT px)
+    {
+        Bounds = px;
         PInvoke.SetWindowPos(Handle, HWND.HWND_TOPMOST, px.left, px.top, px.right - px.left, px.bottom - px.top,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+    }
+
+    /// <summary>Pencerenin ekran koordinatlarında son ayarlanan sınırları (piksel).</summary>
+    public RECT Bounds { get; private set; }
 
     nint IWindowTarget.WndProc(HWND hwnd, uint msg, WPARAM w, LPARAM l, out bool handled)
     {
         switch (msg)
         {
-            case PInvoke.WM_MOUSEACTIVATE:
+            case PInvoke.WM_MOUSEACTIVATE when !_activatable:
                 handled = true;
                 return (nint)PInvoke.MA_NOACTIVATE;
 

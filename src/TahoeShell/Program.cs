@@ -47,6 +47,7 @@ internal static class Program
             host.TaskbarRecreated += () => { if (Volatile.Read(ref restored) == 0) taskbar.HideAll(); };
             host.Exiting += Restore;
             using var menuBars = new MenuBar.MenuBarManager(host);
+            using var menus = new MenuBar.MenuBarController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

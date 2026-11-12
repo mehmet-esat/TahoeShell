@@ -112,3 +112,19 @@ GetForegroundWindow
 EVENT_SYSTEM_MOVESIZEEND
 GUID_WICPixelFormat32bppPBGRA
 TRACKMOUSEEVENT
+SetForegroundWindow
+WM_ACTIVATE
+WM_KEYDOWN
+VIRTUAL_KEY
+// Menü komutları
+SendInput
+INPUT
+IsZoomed
+PostMessage
+WM_SYSCOMMAND
+SHGetKnownFolderPath
+FOLDERID_Desktop
+FOLDERID_Documents
+FOLDERID_Downloads
+ExitWindowsEx
+SetSuspendState
