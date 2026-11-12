@@ -18,6 +18,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
 {
     private const int ExitHotkeyId = 1;
     private const uint VK_Q = 0x51;
+    private const nuint PBT_APMRESUMEAUTOMATIC = 0x12;
 
     private readonly HWND _messageWindow;
     private readonly uint _taskbarCreatedMsg;
@@ -92,7 +93,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             Directory.CreateDirectory(DataDirectory);
             File.AppendAllText(Path.Combine(DataDirectory, "error.log"), $"[{DateTime.Now:O}] {e}{Environment.NewLine}");
         }
-        catch (IOException) { }
+        catch (Exception) { } // günlük yazılamasa da çökme yolu açılmamalı (görev çubuğu geri gelmeli)
     }
 
     public nint WndProc(HWND hwnd, uint msg, WPARAM w, LPARAM l, out bool handled)
@@ -108,6 +109,11 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             case PInvoke.WM_HOTKEY when (int)w.Value == ExitHotkeyId:
                 handled = true;
                 Exit();
+                return 0;
+
+            case PInvoke.WM_DISPLAYCHANGE:
+            case PInvoke.WM_POWERBROADCAST when w.Value == PBT_APMRESUMEAUTOMATIC:
+                Drawing.CheckDeviceLost();
                 return 0;
 
             case PInvoke.WM_ENDSESSION when w.Value != 0:

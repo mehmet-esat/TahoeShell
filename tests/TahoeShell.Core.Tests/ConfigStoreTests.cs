@@ -54,6 +54,34 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Locked_file_gives_defaults_instead_of_throwing()
+    {
+        File.WriteAllText(_tmp.File("config.json"), """{ "Magnification": false }""");
+        using var lockHandle = new FileStream(_tmp.File("config.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var c = new ConfigStore(_tmp.Path).Load();
+        Assert.True(c.Magnification);
+    }
+
+    [Fact]
+    public void Truncated_file_gives_defaults_and_keeps_backup()
+    {
+        File.WriteAllText(_tmp.File("config.json"), """{ "PinnedApps": ["code.exe", """);
+        var c = new ConfigStore(_tmp.Path).Load();
+        Assert.Equal("explorer.exe", c.PinnedApps[0]);
+        Assert.True(File.Exists(_tmp.File("config.json.bak")));
+    }
+
+    [Fact]
+    public void Corrupt_file_with_locked_backup_still_gives_defaults()
+    {
+        File.WriteAllText(_tmp.File("config.json"), "{ yarım");
+        File.WriteAllText(_tmp.File("config.json.bak"), "eski");
+        using var lockHandle = new FileStream(_tmp.File("config.json.bak"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var c = new ConfigStore(_tmp.Path).Load();
+        Assert.True(c.Magnification);
+    }
+
+    [Fact]
     public void Null_list_in_file_falls_back_to_defaults()
     {
         File.WriteAllText(_tmp.File("config.json"), """{ "PinnedApps": null, "Magnification": false }""");

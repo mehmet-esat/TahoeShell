@@ -23,7 +23,13 @@ public sealed class ConfigStore(string directory)
         }
         catch (JsonException)
         {
-            File.Copy(FilePath, FilePath + ".bak", overwrite: true);
+            try { File.Copy(FilePath, FilePath + ".bak", overwrite: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return new ShellConfig();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Dosya kilitli (OneDrive, düzenleyici) ya da erişim yok: kabuk yine de açılsın.
             return new ShellConfig();
         }
     }

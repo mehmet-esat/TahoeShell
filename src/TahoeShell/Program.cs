@@ -1,4 +1,5 @@
-﻿using TahoeShell.Core.Taskbar;
+﻿using System.Diagnostics;
+using TahoeShell.Core.Taskbar;
 using TahoeShell.Hosting;
 using TahoeShell.Taskbar;
 
@@ -6,15 +7,20 @@ namespace TahoeShell;
 
 internal static class Program
 {
+    private static readonly string DataDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TahoeShell");
+
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--watchdog", var pidText] && int.TryParse(pidText, out int pid))
+            return Watchdog(pid);
+
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
         if (!isFirst) return 0;
 
-        string dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TahoeShell");
-        var marker = new TaskbarMarker(dataDir);
+        var marker = new TaskbarMarker(DataDir);
         var taskbar = new TaskbarController();
 
         // Önceki süreç çöktüyse önce görev çubuğunu geri getir.
@@ -22,6 +28,7 @@ internal static class Program
 
         TaskbarOriginalState original = taskbar.ReadCurrent();
         marker.Write(original);
+        StartWatchdog();
         taskbar.HideAll();
 
         int restored = 0;
@@ -35,8 +42,9 @@ internal static class Program
 
         try
         {
-            using var host = new ShellHost(dataDir);
-            host.TaskbarRecreated += taskbar.HideAll;
+            using var host = new ShellHost(DataDir);
+            // Geri yüklemeden sonra kuyrukta bekleyen bir TaskbarCreated görev çubuğunu yeniden gizlemesin.
+            host.TaskbarRecreated += () => { if (Volatile.Read(ref restored) == 0) taskbar.HideAll(); };
             host.Exiting += Restore;
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
@@ -44,6 +52,42 @@ internal static class Program
         finally
         {
             Restore();
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Bekçi sürecini başlatır. Ana süreç ani bir çökmeyle (fail-fast, erişim ihlali, zorla sonlandırma)
+    /// ölürse finally/UnhandledException çalışmaz; bekçi görev çubuğunu hemen geri getirir.
+    /// </summary>
+    private static void StartWatchdog()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, $"--watchdog {Environment.ProcessId}")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+        }
+        catch (Exception) { } // bekçi yoksa da kabuk çalışır; sonraki açılıştaki işaret kontrolü yedek olarak kalır
+    }
+
+    /// <summary>Ana süreç bitene kadar bekler; işaret hâlâ duruyorsa (temiz çıkış olmadı) görev çubuğunu geri getirir.</summary>
+    private static int Watchdog(int parentPid)
+    {
+        try
+        {
+            using var parent = Process.GetProcessById(parentPid);
+            parent.WaitForExit();
+        }
+        catch (ArgumentException) { } // süreç zaten bitmiş
+
+        var marker = new TaskbarMarker(DataDir);
+        if (marker.TryReadStale(out _))
+        {
+            new TaskbarController().RestoreAll();
+            marker.Clear();
         }
         return 0;
     }

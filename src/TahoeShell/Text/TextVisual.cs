@@ -19,9 +19,6 @@ internal enum FontWeight { Regular = 400, Semibold = 600, Bold = 700 }
 /// </summary>
 internal sealed unsafe class TextVisual : IDisposable
 {
-    private const int DXGI_ERROR_DEVICE_REMOVED = unchecked((int)0x887A0005);
-    private const int DXGI_ERROR_DEVICE_RESET = unchecked((int)0x887A0007);
-
     private readonly ShellHost _host;
     private readonly float _sizeDip;
     private readonly FontWeight _weight;
@@ -125,10 +122,9 @@ internal sealed unsafe class TextVisual : IDisposable
 
     private void Draw(IDWriteTextLayout* layout)
     {
-        ID2D1DeviceContext* ctx;
         try
         {
-            ctx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface!, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
+            var ctx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface!, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
             try
             {
                 var clear = new D2D1_COLOR_F();
@@ -137,20 +133,23 @@ internal sealed unsafe class TextVisual : IDisposable
                 var color = new D2D1_COLOR_F { r = _color.R / 255f, g = _color.G / 255f, b = _color.B / 255f, a = _color.A / 255f };
                 ID2D1SolidColorBrush* brush;
                 ctx->CreateSolidColorBrush(&color, null, &brush);
-                ctx->DrawTextLayout(new D2D_POINT_2F { x = ox + 1, y = oy + 1 }, layout, (ID2D1Brush*)brush,
-                    D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-                brush->Release();
+                try
+                {
+                    ctx->DrawTextLayout(new D2D_POINT_2F { x = ox + 1, y = oy + 1 }, layout, (ID2D1Brush*)brush,
+                        D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                }
+                finally { brush->Release(); }
             }
             finally
             {
-                ComInterop.EndDraw(_surface!);
-                ctx->Release();
+                try { ComInterop.EndDraw(_surface!); }
+                finally { ctx->Release(); }
             }
         }
-        catch (COMException e) when (e.HResult is DXGI_ERROR_DEVICE_REMOVED or DXGI_ERROR_DEVICE_RESET)
+        catch (COMException e) when (DrawingDevice.IsDeviceLost(e.HResult))
         {
-            // Yeni cihaz kurulunca RenderingDeviceReplaced gelir ve yeniden çizeriz.
-            _host.Drawing.RecreateRenderingDevice();
+            // Cihaz tek seferde yeniden kurulur; RenderingDeviceReplaced gelince tüm metinler yeniden çizilir.
+            _host.Drawing.HandleDeviceLost();
         }
     }
 

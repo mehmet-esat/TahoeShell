@@ -66,7 +66,10 @@ internal static unsafe class WindowRouter
         }
         catch (Exception e)
         {
-            OnError?.Invoke(e);
+            // UnmanagedCallersOnly sınırından istisna kaçarsa süreç anında ölür ve görev çubuğu
+            // geri yüklenmez; bu yüzden hata işleyicinin kendisi de korunur.
+            try { OnError?.Invoke(e); }
+            catch (Exception) { PInvoke.PostQuitMessage(1); }
         }
         return PInvoke.DefWindowProc(hwnd, msg, w, l);
     }

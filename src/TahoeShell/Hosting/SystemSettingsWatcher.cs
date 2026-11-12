@@ -8,8 +8,12 @@ internal static class SystemSettingsWatcher
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
+    /// <summary>
+    /// Kabuk yüzeyleri Windows'un görev çubuğu/Başlat gibi "Windows modu"nu izler
+    /// (SystemUsesLightTheme), uygulama modunu değil.
+    /// </summary>
     public static ThemeMode ReadTheme() =>
-        ReadDword("AppsUseLightTheme", 1) == 0 ? ThemeMode.Dark : ThemeMode.Light;
+        ReadDword("SystemUsesLightTheme", 1) == 0 ? ThemeMode.Dark : ThemeMode.Light;
 
     public static bool ReadTransparency() => ReadDword("EnableTransparency", 1) != 0;
 
