@@ -45,6 +45,8 @@ internal static partial class Spike1c
             case "ddcset": Ddc(w, write: true); break;
             case "focus": await Focus(w); break;
             case "focusset": FocusSet(w); break;
+            case "airplane": Airplane(w); break;
+            case "airplaneset": AirplaneSet(w); break;
             default: w("bilinmeyen kip"); break;
         }
     }
@@ -269,5 +271,26 @@ internal static partial class Spike1c
         }
         catch (Exception e) { w("FocusSessionManager hatası: " + e.Message); }
         await Task.CompletedTask;
+    }
+
+    private static void Airplane(Action<string> w)
+    {
+        var rm = RadioManager.Create();
+        int hr = rm.GetSystemRadioState(out int enabled, out int u, out int reason);
+        w($"GetSystemRadioState hr=0x{hr:X8} enabled={enabled} ({(enabled == 0 ? "uçak modu AÇIK" : "uçak modu KAPALI")}) u={u} reason={reason}");
+        w("kayıt SystemRadioState=" + Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState", "", "yok"));
+    }
+
+    private static void AirplaneSet(Action<string> w)
+    {
+        var rm = RadioManager.Create();
+        int hr = rm.SetSystemRadioState(0);
+        Thread.Sleep(1500);
+        rm.GetSystemRadioState(out int enabled, out _, out _);
+        w($"SetSystemRadioState(0) hr=0x{hr:X8} → enabled={enabled}");
+        hr = rm.SetSystemRadioState(1);
+        Thread.Sleep(1500);
+        rm.GetSystemRadioState(out enabled, out _, out _);
+        w($"SetSystemRadioState(1) hr=0x{hr:X8} → enabled={enabled}");
     }
 }

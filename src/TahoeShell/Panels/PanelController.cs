@@ -96,12 +96,15 @@ internal sealed class PanelController : IDisposable
         PanelWindow.CloseAll(restoreFocus: false);
         string id = IdOf(kind);
         if (!bar.TryGetItemRight(id, out int right)) return;
+        // Denetim merkezi monitörün sağ üstünde açılır (spec 7.4); ağ ve ses panelleri simgenin altında.
+        if (kind == PanelKind.ControlCenter) right = bar.Monitor.Bounds.Right;
         var place = new PanelPlacement(bar.Monitor, right, bar.Bounds.bottom, _bars.Foreground.Foreground);
 
         PanelWindow window = kind switch
         {
             PanelKind.Volume when _services.Audio is { } audio => PanelWindow.Open(_host, place, ctx => new SoundPanel(_host, audio, ctx)),
             PanelKind.Network when _services.Network is { } net => PanelWindow.Open(_host, place, ctx => new NetworkPanel(_host, net, ctx)),
+            PanelKind.ControlCenter => new ControlCenter.ControlCenterWindow(_host, place, _services),
             _ => PanelWindow.Open(_host, place, ctx => SampleContent(ctx)),
         };
         if (window.IsClosed) return; // odak alamadı

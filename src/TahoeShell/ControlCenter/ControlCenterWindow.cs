@@ -1,0 +1,259 @@
+using System.Numerics;
+using TahoeShell.ControlCenter.Tiles;
+using TahoeShell.Core.Panels;
+using TahoeShell.Core.Theming;
+using TahoeShell.Hosting;
+using TahoeShell.MenuBar;
+using TahoeShell.Panels;
+using TahoeShell.Panels.Elements;
+using TahoeShell.Services;
+
+namespace TahoeShell.ControlCenter;
+
+/// <summary>
+/// Denetim merkezi (spec 7.4): menü çubuğunun sağ üstünde, kendi camı olan kutulardan oluşan iki sütunlu ızgara.
+/// Ağ / Bluetooth kutusuna ya da ses kaydırıcısının okuna tıklayınca aynı köşede ayrıntı açılır; "‹" ve Esc geri
+/// götürür, ana görünümde Esc kapatır.
+/// </summary>
+internal sealed class ControlCenterWindow : PanelWindow
+{
+    private readonly SystemServices _services;
+    private readonly CcState _state = new();
+
+    public ControlCenterWindow(ShellHost host, PanelPlacement place, SystemServices services)
+        : base(host, place, glassBackground: false, PanelMetrics.CcWidth)
+    {
+        _services = services;
+        SetContent(new ControlCenterMain(host, services, this), animate: false);
+        ShowAndActivate();
+    }
+
+    public void ShowView(CcView view)
+    {
+        _state.Show(view);
+        SetContent(view == CcView.Main ? new ControlCenterMain(Host, _services, this) : BuildDetail(view), animate: true);
+    }
+
+    private void Back()
+    {
+        _state.Back();
+        ShowView(CcView.Main);
+    }
+
+    protected override bool OnEscape()
+    {
+        if (_state.View == CcView.Main) return false;
+        Back();
+        return true;
+    }
+
+    private PanelElement BuildDetail(CcView view)
+    {
+        var stack = new PanelStack(Host);
+        switch (view)
+        {
+            case CcView.Network when _services.Network is { } net:
+                stack.Add(new SwitchHeader(Host, "Ağ", onBack: Back));
+                stack.Add(new NetworkPanel(Host, net, Context));
+                break;
+            case CcView.Output when _services.Audio is { } audio:
+                stack.Add(new SwitchHeader(Host, "Ses", onBack: Back));
+                stack.Add(new SoundPanel(Host, audio, Context, asDetail: true));
+                break;
+            default:
+                stack.Add(new SwitchHeader(Host, "", onBack: Back));
+                break;
+        }
+        return new GlassBox(Host, stack);
+    }
+}
+
+/// <summary>Denetim merkezinin ana ızgarası (koyu-mod-taslak.html .cc yerleşimi).</summary>
+internal sealed class ControlCenterMain : PanelElement
+{
+    private readonly SystemServices _services;
+    private readonly ControlCenterWindow _window;
+    private readonly List<(PanelElement Element, Vector2 Pos)> _placed = [];
+    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new();
+
+    private readonly Tile _network, _bluetooth, _airplane, _focus;
+    private readonly GlassTile _nowPlaying;
+    private readonly CircleTile _dark, _screenshot;
+    private readonly SliderTile? _volume;
+
+    public ControlCenterMain(ShellHost host, SystemServices services, ControlCenterWindow window) : base(host)
+    {
+        _services = services;
+        _window = window;
+
+        _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network), chevron: true);
+        _nowPlaying = new EmptyTile(host);
+        _bluetooth = new Tile(host, Glyphs.Bluetooth, "Bluetooth", "Kapalı", false, null, null);
+        var airplane = services.Airplane;
+        _airplane = new Tile(host, Glyphs.Airplane, "Uçak Modu", "Kapalı", false, ToggleAirplane, null);
+        _dark = new CircleTile(host, Glyphs.DarkMode, host.Theme == Core.Theming.ThemeMode.Dark,
+            () => SystemToggles.SetDarkMode(host.Theme != Core.Theming.ThemeMode.Dark, host.LogError));
+        _screenshot = new CircleTile(host, Glyphs.Screenshot, false, () =>
+        {
+            window.Context.Close();
+            SystemToggles.Screenshot(host.LogError);
+        });
+        // Odak: Windows "Rahatsız Etme"yi değiştirmenin kullanılabilir yolu yok (1c spike) → bildirim ayarları.
+        _focus = new Tile(host, Glyphs.Moon, "Odak", null, false,
+            () => window.Context.OpenUri("ms-settings:notifications"), null);
+        if (services.Audio is { } audio)
+        {
+            _volume = new SliderTile(host, "Ses", audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume, audio.Volume,
+                v => audio.SetVolume(v), () => window.ShowView(CcView.Output));
+            audio.Changed += OnAudioChanged;
+        }
+
+        foreach (var e in new PanelElement?[] { _network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _volume })
+            if (e != null) Visual.Children.InsertAtTop(e.Visual);
+
+        if (services.Network is { } net) net.Changed += UpdateNetwork;
+        if (airplane != null) airplane.Changed += UpdateAirplane;
+        host.ThemeChanged += UpdateDark;
+        UpdateNetwork();
+        UpdateAirplane();
+    }
+
+    // ---- Durum ----
+
+    private void UpdateNetwork()
+    {
+        if (_services.Network is not { } net) return;
+        _network.Glyph = NetworkPanel.GlyphFor(net.Glyph);
+        if (net.EthernetUp)
+        {
+            _network.Title = "Ağ";
+            _network.Subtitle = "Ethernet";
+            _network.On = true;
+        }
+        else
+        {
+            _network.Title = "Wi‑Fi";
+            _network.Subtitle = net.ConnectedSsid ?? (net.WifiRadioOn ? "Bağlı değil" : "Kapalı");
+            _network.On = net.WifiRadioOn;
+        }
+    }
+
+    private void ToggleWifi()
+    {
+        // Kabloluyken daire Wi‑Fi'yi değil ağ ayrıntısını açar (simge kabloyu gösteriyor).
+        if (_services.Network is not { } net || net.EthernetUp || !net.WifiAvailable)
+        {
+            _window.ShowView(CcView.Network);
+            return;
+        }
+        if (!_wifiGate.TryEnter()) return;
+        _network.Dim = true;
+        _ = Run(net.SetWifiRadioAsync(!net.WifiRadioOn), () => { _wifiGate.Exit(); _network.Dim = false; });
+    }
+
+    private void UpdateAirplane()
+    {
+        bool on = _services.Airplane?.IsOn ?? false;
+        _airplane.On = on;
+        _airplane.Subtitle = on ? "Açık" : "Kapalı";
+    }
+
+    private void ToggleAirplane()
+    {
+        if (_services.Airplane is not { } air || !_airplaneGate.TryEnter()) return;
+        _airplane.Dim = true;
+        _ = Run(air.SetAsync(!air.IsOn), () => { _airplaneGate.Exit(); _airplane.Dim = false; UpdateAirplane(); });
+    }
+
+    private void UpdateDark() => _dark.On = Host.Theme == Core.Theming.ThemeMode.Dark;
+
+    private void OnAudioChanged()
+    {
+        if (_services.Audio is not { } audio || _volume is null) return;
+        _volume.Slider.Value = audio.Volume;
+        _volume.Slider.Glyph = audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume;
+    }
+
+    private bool _disposed;
+
+    private async Task Run(Task work, Action then)
+    {
+        try { await work.ConfigureAwait(false); }
+        catch (Exception e) { Host.LogError(e); }
+        Host.Post(() => { if (!_disposed) then(); });
+    }
+
+    // ---- Yerleşim ----
+
+    private void Place(PanelElement e, float x, float y, float w)
+    {
+        e.OriginDip = OriginDip + new Vector2(x, y);
+        e.Layout(w, Scale);
+        e.Visual.Offset = PxOffset(x, y);
+        _placed.Add((e, new Vector2(x, y)));
+    }
+
+    protected override void OnLayout()
+    {
+        _placed.Clear();
+        float gap = PanelMetrics.CcGap, w = WidthDip, cw = (w - gap) / 2;
+        float th = 2 * PanelMetrics.TilePad + PanelMetrics.TileIcon;
+
+        Place(_network, 0, 0, cw);
+        ((EmptyTile)_nowPlaying).FixedHeight = 2 * th + gap;
+        Place(_nowPlaying, cw + gap, 0, cw);
+        Place(_bluetooth, 0, th + gap, cw);
+
+        float y = 2 * (th + gap);
+        Place(_airplane, 0, y, cw);
+        float c = PanelMetrics.Circle, half = (cw - gap) / 2;
+        Place(_dark, cw + gap + (half - c) / 2, y + (th - c) / 2, c);
+        Place(_screenshot, cw + gap + half + gap + (half - c) / 2, y + (th - c) / 2, c);
+        y += th + gap;
+
+        Place(_focus, 0, y, w);
+        y += th;
+        if (_volume != null)
+        {
+            y += gap;
+            Place(_volume, 0, y, w);
+            y += _volume.HeightDip;
+        }
+        HeightDip = y;
+    }
+
+    public override void Recolor()
+    {
+        foreach (var (e, _) in _placed) e.Recolor();
+    }
+
+    public override PanelElement? HitTest(Vector2 local)
+    {
+        foreach (var (e, pos) in _placed)
+        {
+            var p = local - pos;
+            if (p.X >= 0 && p.Y >= 0 && p.X < e.WidthDip && p.Y < e.HeightDip) return e.HitTest(p);
+        }
+        return null;
+    }
+
+    public override void Dispose()
+    {
+        _disposed = true;
+        if (_services.Network is { } net) net.Changed -= UpdateNetwork;
+        if (_services.Airplane is { } air) air.Changed -= UpdateAirplane;
+        if (_services.Audio is { } audio) audio.Changed -= OnAudioChanged;
+        Host.ThemeChanged -= UpdateDark;
+        foreach (var e in new PanelElement?[] { _network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _volume })
+            e?.Dispose();
+        base.Dispose();
+    }
+}
+
+/// <summary>Şu an çalan kutusunun yeri (Task 7'de gerçek içerik).</summary>
+internal sealed class EmptyTile(ShellHost host) : GlassTile(host, new Glass.GlassShape.RoundedRect(PanelMetrics.TileRadius))
+{
+    public float FixedHeight { get; set; } = 100;
+    protected override float MeasureHeight() => FixedHeight;
+    protected override void LayoutContent() { }
+}

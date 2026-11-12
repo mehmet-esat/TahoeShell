@@ -36,8 +36,25 @@ internal sealed class SystemServices : IDisposable
         }
     }
 
+    private AirplaneService? _airplane;
+    private bool _airplaneFailed;
+
+    public AirplaneService? Airplane
+    {
+        get
+        {
+            if (_airplane is null && !_airplaneFailed)
+            {
+                try { _airplane = new AirplaneService(host); }
+                catch (Exception e) { _airplaneFailed = true; host.LogError(e); }
+            }
+            return _airplane;
+        }
+    }
+
     public void Dispose()
     {
+        _airplane?.Dispose();
         _audio?.Dispose();
         Network?.Dispose();
     }
