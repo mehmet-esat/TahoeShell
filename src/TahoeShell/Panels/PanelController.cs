@@ -29,7 +29,16 @@ internal sealed class PanelController : IDisposable
         _services = services;
         bars.BarsRebuilding += CloseForRebuild;
         bars.BarsRebuilt += Subscribe;
+        if (services.Network is { } net) net.Changed += UpdateNetworkGlyph;
         Subscribe();
+    }
+
+    /// <summary>Menü çubuğundaki ağ simgesi o anki bağlantıyı gösterir (kablo / Wi‑Fi sinyali / kapalı).</summary>
+    private void UpdateNetworkGlyph()
+    {
+        if (_services.Network is not { } net) return;
+        var glyph = NetworkPanel.GlyphFor(net.Glyph);
+        foreach (var bar in _bars.Bars) bar.SetNetworkGlyph(glyph);
     }
 
     private static void CloseForRebuild() => PanelWindow.CloseAll(restoreFocus: false);
@@ -43,6 +52,7 @@ internal sealed class PanelController : IDisposable
             bar.ItemWheel -= OnItemWheel;
             bar.ItemWheel += OnItemWheel;
         }
+        UpdateNetworkGlyph();
     }
 
     private static PanelKind? KindOf(string id) => id switch
@@ -91,6 +101,7 @@ internal sealed class PanelController : IDisposable
         PanelWindow window = kind switch
         {
             PanelKind.Volume when _services.Audio is { } audio => PanelWindow.Open(_host, place, ctx => new SoundPanel(_host, audio, ctx)),
+            PanelKind.Network when _services.Network is { } net => PanelWindow.Open(_host, place, ctx => new NetworkPanel(_host, net, ctx)),
             _ => PanelWindow.Open(_host, place, ctx => SampleContent(ctx)),
         };
         if (window.IsClosed) return; // odak alamadı
@@ -133,6 +144,7 @@ internal sealed class PanelController : IDisposable
     {
         _bars.BarsRebuilt -= Subscribe;
         _bars.BarsRebuilding -= CloseForRebuild;
+        if (_services.Network is { } net) net.Changed -= UpdateNetworkGlyph;
         PanelWindow.CloseAll(restoreFocus: false);
     }
 }

@@ -150,3 +150,16 @@ WM_CAPTURECHANGED
 SystemParametersInfo
 DWRITE_TRIMMING
 IDWriteInlineObject
+GetIfTable2
+FreeMibTable
+MIB_IF_TABLE2
+WlanOpenHandle
+WlanCloseHandle
+WlanEnumInterfaces
+WlanGetProfileList
+WlanFreeMemory
+SendMessageTimeout
+HWND_BROADCAST
+AttachThreadInput
+GetCurrentThreadId
+BringWindowToTop

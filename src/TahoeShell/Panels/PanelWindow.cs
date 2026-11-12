@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Numerics;
 using TahoeShell.Core.Panels;
 using TahoeShell.Glass;
@@ -105,6 +105,9 @@ internal class PanelWindow : SurfaceWindow
     public void Relayout()
     {
         if (_content is null || _closing) return;
+        // İçerik yeniden kurulmuş olabilir: eski (atılmış) öğelere dokunmadan vurgu ve basılı durumu bırak.
+        _hover = null;
+        if (_pressed != null) { _pressed = null; PInvoke.ReleaseCapture(); }
         float s = Scale;
         var mon = _place.Monitor.Bounds;
         _content.OriginDip = Vector2.Zero;
@@ -142,7 +145,7 @@ internal class PanelWindow : SurfaceWindow
         PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_SHOW);
         _shown = true;
         // Odak alamayan panel takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
-        if (!PInvoke.SetForegroundWindow(Handle))
+        if (!Foreground.TryActivate(Handle))
         {
             Host.LogError(new InvalidOperationException("Panel odağı alamadı (ön plan kilidi); kapatıldı."));
             Close(restoreFocus: false);
