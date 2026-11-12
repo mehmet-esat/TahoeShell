@@ -69,3 +69,19 @@ Ortam kararı (kullanıcı, 2026-11-12): Windows görev çubuğu Ayarlar'dan **a
 | RAM (AOT, 30 sn boşta) | **16,9 MB** özel çalışma kümesi, CPU **%0** |
 | AOT/trim uyarısı | 0 |
 | Karışık DPI (%100 ↔ %150) | Denenmedi: iki monitör de aynı ölçekte. `WM_DPICHANGED` işleniyor; 1b'de menü çubuğu her monitörde açılınca doğrulanacak |
+
+## 1b doğrulama — menü çubuğu
+
+| Kontrol | Sonuç |
+|---|---|
+| AppBar | Çalışma alanı üstten 28 px (ana, %100) ve 42 px (ikinci, %150); temiz çıkışta 0; zorla sonlandırmada Windows alanı 1 sn içinde geri verdi |
+| Karışık DPI | İkinci monitör %150: çubuk ve metin doğru boyutta (`assets/menubar-ikinci-sol.png`) |
+| Yazı tonu | Koyu şeritlerde beyaz yazı; açık duvar kağıdı denenmedi (kullanıcı duvar kağıdı değiştirilmedi; kural birim testli) |
+| Aktif uygulama adı | Mağaza Not Defteri "Not Defteri" (AUMID'den), oyun dosya açıklamasından (`assets/menubar-not-defteri.png`) |
+| Açılır menüler | Düzen/Logo/Git/Pencere/Görünüm cam menüler (`assets/menu-duzen.png`, `menu-logo.png`) |
+| Komutlar | Düzen → Tümünü Seç + Kopyala: Not Defteri metni panoya geçti; Pencere → Küçült; Git → İndirilenler; Oturum açınca başlat kaydı eklendi/silindi |
+| Onay | Kapat… → cam onay menüsü (`assets/menu-onay.png`) → Vazgeç: hiçbir şey çalışmadı |
+| Kapanma | Esc, dışarı tıklama; odak önceki pencereye döndü |
+| Menüler arası geçiş | ← / → ve başlık üzerine gelme (`assets/menu-gecis.png`) |
+| Tam ekran | Ana monitörü kaplayan pencere → o çubuk gizlendi, alan bırakıldı (ust=0), ikinci monitör etkilenmedi; kapanınca geri geldi |
+| RAM (AOT, iki çubuk + bir menü açılıp kapandı, 30 sn boşta) | Ana **21,1 MB**, bekçi **3,4 MB**, CPU **%0**, AOT uyarısı 0 |

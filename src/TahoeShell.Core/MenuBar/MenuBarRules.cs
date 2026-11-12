@@ -121,7 +121,10 @@ public static class AppName
         // Mağaza uygulamaları (Ayarlar, Hesap Makinesi…) ortak çerçeve sürecinde çalışır; adları pencere başlığıdır.
         if (file.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
             return string.IsNullOrWhiteSpace(windowTitle) ? "Uygulama" : windowTitle.Trim();
-        if (!string.IsNullOrWhiteSpace(fileDescription)) return fileDescription.Trim();
+        // Bazı uygulamalar (Mağaza Not Defteri) açıklamaya yalnızca dosya adını yazar: "Notepad.exe".
+        if (!string.IsNullOrWhiteSpace(fileDescription) &&
+            !fileDescription.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return fileDescription.Trim();
 
         string name = Path.GetFileNameWithoutExtension(file);
         if (name.Length == 0) return name;

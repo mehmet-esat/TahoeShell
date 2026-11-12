@@ -90,6 +90,10 @@ public class MenuBarLogicTests
         Assert.Equal(expected, AppName.Display(@"C:\Windows\System32\ApplicationFrameHost.exe", "Application Frame Host", title));
 
     [Fact]
+    public void Description_that_is_just_a_file_name_is_ignored() =>
+        Assert.Equal("Notepad", AppName.Display(@"C:\Program Files\WindowsApps\Microsoft.WindowsNotepad\Notepad\Notepad.exe", "Notepad.exe"));
+
+    [Fact]
     public void Window_title_is_ignored_for_normal_apps() =>
         Assert.Equal("Google Chrome", AppName.Display(@"C:\x\chrome.exe", "Google Chrome", "GitHub — Chrome"));
 

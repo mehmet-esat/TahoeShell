@@ -165,7 +165,8 @@ internal sealed class GlassSurface : IDisposable
 
         float half = 0.5f * _scale;
         _edgeGeometry.Offset = new Vector2(half);
-        _edgeGeometry.Size = size - new Vector2(_scale);
+        // Boyut henüz verilmemişken (ölçek önce ayarlanırsa) eksi boyut Composition'da istisnadır.
+        _edgeGeometry.Size = Vector2.Max(Vector2.Zero, size - new Vector2(_scale));
         _edgeGeometry.CornerRadius = new Vector2(MathF.Max(0, r - half));
         ((CompositionSpriteShape)_edge.Shapes[0]).StrokeThickness = _scale;
 

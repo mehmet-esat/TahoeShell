@@ -108,7 +108,9 @@ internal sealed class MenuWindow : SurfaceWindow
     public static void Show(ShellHost host, IReadOnlyList<MenuItem> items, System.Drawing.Point anchorPx, MonitorInfo monitor,
         HWND previousForeground, Action? onClosed = null)
     {
-        CloseAll();
+        // Menüden menüye geçerken odağı önceki pencereye geri verme: yeni menü odağı alamazdı
+        // (ön plan kilidi) ve tuşlar yanlış pencereye giderdi.
+        _current?.Close(restoreFocus: false);
         var menu = new MenuWindow(host, items, anchorPx, monitor, previousForeground, onClosed);
         _current = menu;
         PInvoke.ShowWindow(menu.Handle, SHOW_WINDOW_CMD.SW_SHOW);
@@ -130,11 +132,15 @@ internal sealed class MenuWindow : SurfaceWindow
         int gx = Math.Min(anchorPx.X, monitor.Bounds.Right - gw - (int)(4 * s));
         gx = Math.Max(gx, monitor.Bounds.Left + (int)(4 * s));
         int gy = anchorPx.Y + (int)(4 * s);
-        SetBounds(new RECT { left = gx - margin, top = gy - margin, right = gx + gw + margin, bottom = gy + gh + margin });
+        // Pencere menü çubuğunun üstüne taşmasın (komşu başlıklar fareyi görmeye devam etsin);
+        // gölge aşağı doğru düştüğü için üstte küçük pay yeterli.
+        int top = Math.Max(gy - margin, anchorPx.Y);
+        SetBounds(new RECT { left = gx - margin, top = top, right = gx + gw + margin, bottom = gy + gh + margin });
 
-        _glass.Scale = s;
         _glass.SizeDip = _glassSizeDip;
-        _glass.Visual.Offset = new Vector3(margin, margin, 0);
+        _glass.Scale = s;
+        _glassOffsetPx = new Vector2(margin, gy - top);
+        _glass.Visual.Offset = new Vector3(_glassOffsetPx, 0);
 
         int sepIndex = 0;
         foreach (var row in _rows)
@@ -196,11 +202,13 @@ internal sealed class MenuWindow : SurfaceWindow
         _selection.IsVisible = true;
     }
 
+    private Vector2 _glassOffsetPx;
+
     private int RowAt(LPARAM l)
     {
-        float s = Scale, margin = ShadowMarginDip;
-        float x = (short)(l.Value & 0xFFFF) / s - margin;
-        float y = (short)((l.Value >> 16) & 0xFFFF) / s - margin;
+        float s = Scale;
+        float x = ((short)(l.Value & 0xFFFF) - _glassOffsetPx.X) / s;
+        float y = ((short)((l.Value >> 16) & 0xFFFF) - _glassOffsetPx.Y) / s;
         if (x < 0 || x >= _glassSizeDip.X || y < 0 || y >= _glassSizeDip.Y) return -2; // camın dışı
         for (int i = 0; i < _rows.Count; i++)
             if (y >= _rows[i].TopDip && y < _rows[i].TopDip + _rows[i].HeightDip) return i;
@@ -243,10 +251,16 @@ internal sealed class MenuWindow : SurfaceWindow
                 }
                 return 0;
 
+            // Dışarı tıklama basmada algılanır: menüyü açan tıklamanın bırakma anı gölge payına
+            // (menü çubuğunun üstüne) düşebilir ve menüyü hemen kapatmamalı.
+            case PInvoke.WM_LBUTTONDOWN:
+                if (RowAt(l) == -2) Close(restoreFocus: true);
+                return 0;
+
+            // Seçim bırakmada: macOS'taki gibi başlıkta basılı tutup satıra kaydırıp bırakmak da çalışır.
             case PInvoke.WM_LBUTTONUP:
                 int row = RowAt(l);
-                if (row == -2) Close(restoreFocus: true);
-                else if (row >= 0)
+                if (row >= 0)
                 {
                     _nav.HoverAt(row);
                     Activate();

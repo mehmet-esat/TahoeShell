@@ -67,10 +67,44 @@ internal sealed unsafe class ForegroundTracker : IDisposable
     {
         string? path = ProcessPath(pid);
         if (path is null) return "Uygulama";
-        string? description = null;
-        try { description = FileVersionInfo.GetVersionInfo(path).FileDescription; }
-        catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException or IOException) { }
+        // Paketli (Mağaza) uygulamalar: Windows'un yerelleştirilmiş adı ("Not Defteri").
+        string? description = PackagedDisplayName(pid);
+        if (description is null)
+        {
+            try { description = FileVersionInfo.GetVersionInfo(path).FileDescription; }
+            catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException or IOException) { }
+        }
         return AppName.Display(path, description, WindowTitle(hwnd));
+    }
+
+    /// <summary>Süreç paketli bir uygulamaysa AUMID'den Başlat menüsündeki adını döner, değilse null.</summary>
+    private static string? PackagedDisplayName(uint pid)
+    {
+        HANDLE h = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h.IsNull) return null;
+        string aumid;
+        try
+        {
+            char* buf = stackalloc char[256];
+            uint len = 256;
+            if (PInvoke.GetApplicationUserModelId(h, &len, buf) != WIN32_ERROR.ERROR_SUCCESS) return null;
+            aumid = new string(buf, 0, (int)Math.Max(0, len - 1));
+        }
+        finally { PInvoke.CloseHandle(h); }
+
+        Windows.Win32.UI.Shell.IShellItem* item = null;
+        try
+        {
+            Guid iid = Windows.Win32.UI.Shell.IShellItem.IID_Guid;
+            fixed (char* path = "shell:AppsFolder\\" + aumid)
+                if (PInvoke.SHCreateItemFromParsingName(path, null, &iid, (void**)&item).Failed) return null;
+            PWSTR name;
+            item->GetDisplayName(Windows.Win32.UI.Shell.SIGDN.SIGDN_NORMALDISPLAY, &name);
+            try { return name.ToString(); }
+            finally { PInvoke.CoTaskMemFree(name); }
+        }
+        catch (COMException) { return null; }
+        finally { if (item != null) item->Release(); }
     }
 
     private static string? ProcessPath(uint pid)

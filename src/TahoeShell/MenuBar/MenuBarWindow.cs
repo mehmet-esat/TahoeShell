@@ -263,9 +263,13 @@ internal sealed class MenuBarWindow : SurfaceWindow
         return null;
     }
 
+    private string? _pinned;
+
     private void UpdateHover()
     {
-        if (_hovered is null || !_hitDip.TryGetValue(_hovered, out var hit))
+        // Açık menünün başlığı fare menüye geçse de vurgulu kalır.
+        string? shown = _pinned ?? _hovered;
+        if (shown is null || !_hitDip.TryGetValue(shown, out var hit))
         {
             _hover.IsVisible = false;
             return;
@@ -282,7 +286,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
     /// <summary>Açık menünün başlığını vurgulu tutmak için (Task 6).</summary>
     public void SetHighlighted(string? id)
     {
-        _hovered = id;
+        _pinned = id;
         UpdateHover();
     }
 

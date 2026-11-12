@@ -128,3 +128,6 @@ FOLDERID_Documents
 FOLDERID_Downloads
 ExitWindowsEx
 SetSuspendState
+GetApplicationUserModelId
+SHCreateItemFromParsingName
+IShellItem
