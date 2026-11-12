@@ -1,1 +1,39 @@
 // CsWin32: üretilecek Win32 API'leri
+// Pencere
+CreateWindowEx
+RegisterClassEx
+DefWindowProc
+DestroyWindow
+ShowWindow
+SetWindowPos
+GetModuleHandle
+LoadCursor
+GetMessage
+TranslateMessage
+DispatchMessage
+PostQuitMessage
+GetDpiForWindow
+GetSystemMetrics
+IDC_ARROW
+WM_DESTROY
+WM_RBUTTONUP
+WM_NCHITTEST
+WM_DPICHANGED
+HTCLIENT
+// DWM
+DwmSetWindowAttribute
+DWMWINDOWATTRIBUTE
+// Direct3D / DXGI / Direct2D / DirectWrite
+D3D11CreateDevice
+D3D11_SDK_VERSION
+ID3D11Device
+IDXGIDevice
+D2D1CreateDevice
+ID2D1Device
+ID2D1DeviceContext
+ID2D1SolidColorBrush
+DWriteCreateFactory
+IDWriteFactory
+IDWriteTextFormat
+IDWriteTextLayout
+HWND_TOPMOST

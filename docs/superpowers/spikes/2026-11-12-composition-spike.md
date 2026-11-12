@@ -1,0 +1,43 @@
+# Spike — Composition cam hap + DirectWrite metin (2026-11-12)
+
+Plan: `docs/superpowers/plans/2026-11-12-1a-altyapi-ve-cam.md`, Task 2. Spec riskleri 9.1 ve 9.2.
+
+## Sonuç özeti
+
+| Soru | Sonuç |
+|---|---|
+| NativeAOT + CsWinRT + Composition + D2D/DirectWrite birlikte derleniyor mu? | **Evet.** AOT/trim uyarısı 0, tek exe 3,9 MB. |
+| RAM (özel çalışma kümesi = Görev Yöneticisi "Bellek", 30 sn boşta) | **16,2 MB** (doygunluk efektli), 16,4 MB (efektsiz). Hedef ≤ 50 MB. |
+| Boşta CPU | **%0** |
+| Win2D gerekli mi? | Hayır. Metin D2D/DirectWrite → `CompositionDrawingSurface`; efekt grafiği elle yazılmış COM vtable'larıyla (`Glass/ColorMatrixEffect.cs`). |
+| Seçilen cam yolu | **Host backdrop + ColorMatrix (doygunluk 1,9, parlaklık 1,08)** — taslaktaki `saturate(190%) brightness(1.08)` karşılığı. |
+
+## Denenen cam yolları
+
+1. **Host backdrop, efektsiz** — `assets/spike-host-duz.png`. Şekil, kenar ışığı, gölge doğru; ama renkler soluk, hafif gri. Taslaktan zayıf.
+2. **Host backdrop + ColorMatrix (doygunluk/parlaklık)** — `assets/spike-host-canli.png`. Referans görüntüdeki Tahoe denetim merkezi düğmeleriyle aynı mavi-mor, canlı cam. **Seçildi.** RAM farkı yok.
+3. **DWM acrylic** (`SetWindowCompositionAttribute`) — `assets/spike-acrylic.png`. Bulanıklık **tüm pencere dikdörtgenine** uygulanıyor → gri kutu (spec 4 anti-hedefi). **Elendi.**
+4. Arka planı yakalayıp kendimiz bulanıklaştırma — 2 numara yeterli olduğu için denenmedi.
+
+## Ortam notları
+
+- NativeAOT için VS 2026 Community'ye `VC.Tools.x86.x64` + Windows 11 SDK 26100 eklendi.
+- VS 2026'nın `vcvarsall.bat`'ı `vswhere.exe`'yi PATH'te arıyor; yayın komutu öncesi
+  `C:\Program Files (x86)\Microsoft Visual Studio\Installer` PATH'e eklenmeli. Git Bash'ten yayın çalışmaz (`ProgramFiles(x86)` aktarılmıyor) — PowerShell kullan.
+- Türkçe Windows'ta `Get-Counter '\Process(...)'` İngilizce sayaç adlarını bulamıyor; ölçüm `Get-CimInstance Win32_PerfFormattedData_PerfProc_Process` (`WorkingSetPrivate`, `PercentProcessorTime`) ile.
+- Smart App Control zorunlu modda; ilk `dotnet test` çalıştırmasında test DLL'i bir kez engellendi, tekrarında geçti. Yerel derlenmiş dosyalarda ara sıra görülebilir.
+
+## Ölçüm komutu
+
+```powershell
+$p = Start-Process publish\TahoeShell.exe -ArgumentList '--spike','host','1.9','1.08' -PassThru
+Start-Sleep 30
+$c = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)"
+"{0:N1} MB, CPU {1}%" -f ($c.WorkingSetPrivate/1MB), $c.PercentProcessorTime
+```
+
+## Sonraki görevlere etkisi
+
+- `GlassStyle.Saturation = 1.9`, `Brightness = 1.08` (Task 3; plan arayüzüne `Brightness` alanı eklenir).
+- `GlassSurface` arka planı = `ColorMatrixEffect` fırçası, kaynak `CreateHostBackdropBrush()` (Task 7).
+- Spike'ta metin 15 px; taslak ölçüsü Task 6/7 doğrulamasında ayarlanır.
