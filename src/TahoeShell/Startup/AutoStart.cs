@@ -10,10 +10,15 @@ internal static class AutoStart
 
     public static bool IsEnabled()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-        return key?.GetValue(ValueName) is string;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue(ValueName) is string;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>Kayıt ilkeyle kilitliyse istisna fırlatır; menü bunu günlüğe yazar, kabuk kapanmaz.</summary>
     public static void Set(bool on)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);

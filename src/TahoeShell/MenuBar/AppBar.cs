@@ -41,7 +41,11 @@ internal sealed unsafe class AppBar : IDisposable
         {
             data.uCallbackMessage = CallbackMessage;
             if (PInvoke.SHAppBarMessage(PInvoke.ABM_NEW, ref data) == 0)
-                throw new InvalidOperationException("ABM_NEW başarısız");
+            {
+                // Kabuk hazır değil (Explorer yeniden başlıyor): yer ayırmadan çalış; TaskbarCreated
+                // gelince çubuklar yeniden kurulup kaydolur.
+                return new RECT { left = monitor.Left, top = monitor.Top, right = monitor.Right, bottom = monitor.Top + heightPx };
+            }
             _registered = true;
         }
 

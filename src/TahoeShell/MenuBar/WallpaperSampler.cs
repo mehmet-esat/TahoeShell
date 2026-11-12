@@ -15,12 +15,17 @@ namespace TahoeShell.MenuBar;
 /// </summary>
 internal static unsafe class WallpaperSampler
 {
-    public static double? SampleTopStrip(MonitorInfo monitor, int stripHeightPx)
+    private static readonly Guid CLSID_DesktopWallpaper = new("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD");
+
+    /// <summary>Hiçbir durumda istisna fırlatmaz; okunamazsa null ve hata <paramref name="error"/>'da.</summary>
+    public static double? SampleTopStrip(MonitorInfo monitor, int stripHeightPx, out Exception? error)
     {
+        error = null;
         IDesktopWallpaper* wp = null;
         try
         {
-            Guid clsid = typeof(DesktopWallpaper).GUID;
+            // Sabit CLSID: AOT'de Type.GUID özniteliği kırpılırsa sessizce hep beyaz yazı kalırdı.
+            Guid clsid = CLSID_DesktopWallpaper;
             Guid iid = IDesktopWallpaper.IID_Guid;
             PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_LOCAL_SERVER | CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&wp)
                 .ThrowOnFailure();
@@ -44,8 +49,9 @@ internal static unsafe class WallpaperSampler
             double? lum = SampleFile(path, monitor.Bounds, stripHeightPx, (WallpaperFit)(int)pos);
             return lum ?? BackgroundLuminance(wp);
         }
-        catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception e)
         {
+            error = e;
             return null;
         }
         finally

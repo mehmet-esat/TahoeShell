@@ -17,50 +17,99 @@ namespace TahoeShell.MenuBar;
 /// </summary>
 internal sealed unsafe class ForegroundTracker : IDisposable
 {
+    private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+
     private static ForegroundTracker? _instance;
-    private readonly HWINEVENTHOOK _foregroundHook, _moveHook;
+    private readonly HWINEVENTHOOK _foregroundHook, _moveHook, _locationHook;
     private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private readonly Action<Exception> _log;
+    private readonly Windows.System.DispatcherQueue _queue;
+    private readonly Windows.System.DispatcherQueueTimer _moveDebounce;
 
     public HWND Foreground { get; private set; }
     public string AppDisplayName { get; private set; } = "Gezgin";
     public nint MonitorHandle { get; private set; }
 
+    /// <summary>Ön plan penceresi değişti (ad, monitör).</summary>
     public event Action? Changed;
 
-    public ForegroundTracker()
+    /// <summary>
+    /// Ön plan penceresinin konumu/boyutu değişti (tam ekrana girip çıkma, başka monitöre taşıma).
+    /// 150 ms birleştirilir.
+    /// </summary>
+    public event Action? Moved;
+
+    public ForegroundTracker(Action<Exception> log)
     {
         _instance = this;
+        _log = log;
+        _queue = Windows.System.DispatcherQueue.GetForCurrentThread();
+        _moveDebounce = _queue.CreateTimer();
+        _moveDebounce.Interval = TimeSpan.FromMilliseconds(150);
+        _moveDebounce.IsRepeating = false;
+        _moveDebounce.Tick += (_, _) => Guard(OnMoved);
+
         _foregroundHook = PInvoke.SetWinEventHook(PInvoke.EVENT_SYSTEM_FOREGROUND, PInvoke.EVENT_SYSTEM_FOREGROUND,
             HMODULE.Null, &OnEvent, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT);
         _moveHook = PInvoke.SetWinEventHook(PInvoke.EVENT_SYSTEM_MOVESIZEEND, PInvoke.EVENT_SYSTEM_MOVESIZEEND,
             HMODULE.Null, &OnEvent, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT);
-        Update(PInvoke.GetForegroundWindow(), force: true);
+        _locationHook = PInvoke.SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE,
+            HMODULE.Null, &OnEvent, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+        Update(PInvoke.GetForegroundWindow());
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static void OnEvent(HWINEVENTHOOK hook, uint evt, HWND hwnd, int idObject, int idChild, uint thread, uint time)
     {
+        var self = _instance;
+        if (idObject != 0 || self is null) return; // yalnızca pencerenin kendisi (OBJID_WINDOW)
         try
         {
-            if (idObject != 0 || _instance is null) return;
-            if (evt == PInvoke.EVENT_SYSTEM_MOVESIZEEND && hwnd != _instance.Foreground) return;
-            _instance.Update(hwnd, force: evt == PInvoke.EVENT_SYSTEM_MOVESIZEEND);
+            if (evt == PInvoke.EVENT_SYSTEM_FOREGROUND)
+            {
+                // Ağır iş (süreç adı, AUMID) geri çağrının içinde değil, kuyrukta: yeniden girme olmasın.
+                self._queue.TryEnqueue(() => self.Guard(() => self.Update(hwnd)));
+            }
+            else if (hwnd == self.Foreground)
+            {
+                self._moveDebounce.Stop();
+                self._moveDebounce.Start();
+            }
         }
-        catch (Exception) { } // geri çağrıdan istisna kaçmamalı
+        catch (Exception e) { self._log(e); }
     }
 
-    private void Update(HWND hwnd, bool force)
+    private void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception e) { _log(e); }
+    }
+
+    private void Update(HWND hwnd)
     {
         if (hwnd.IsNull) return;
         uint pid;
         PInvoke.GetWindowThreadProcessId(hwnd, &pid);
-        if (pid == _ownPid) return;
-        if (!force && hwnd == Foreground) return;
+        if (pid == _ownPid || hwnd == Foreground) return;
 
         Foreground = hwnd;
         MonitorHandle = (nint)PInvoke.MonitorFromWindow(hwnd, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST).Value;
         AppDisplayName = ResolveName(hwnd, pid);
-        Changed?.Invoke();
+        Raise(Changed);
+    }
+
+    private void OnMoved()
+    {
+        if (!Foreground.IsNull)
+            MonitorHandle = (nint)PInvoke.MonitorFromWindow(Foreground, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST).Value;
+        Raise(Moved);
+    }
+
+    /// <summary>Her aboneyi ayrı çağırır: birinin hatası diğer çubukların güncellenmesini durdurmasın.</summary>
+    private void Raise(Action? handlers)
+    {
+        if (handlers is null) return;
+        foreach (Action h in handlers.GetInvocationList()) Guard(h);
     }
 
     private static string ResolveName(HWND hwnd, uint pid)
@@ -131,8 +180,10 @@ internal sealed unsafe class ForegroundTracker : IDisposable
 
     public void Dispose()
     {
+        _moveDebounce.Stop();
         PInvoke.UnhookWinEvent(_foregroundHook);
         PInvoke.UnhookWinEvent(_moveHook);
+        PInvoke.UnhookWinEvent(_locationHook);
         if (_instance == this) _instance = null;
     }
 }

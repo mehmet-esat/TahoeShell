@@ -98,6 +98,14 @@ public class MenuBarLogicTests
         Assert.Equal("Google Chrome", AppName.Display(@"C:\x\chrome.exe", "Google Chrome", "GitHub — Chrome"));
 
     [Fact]
+    public void Maximized_window_covering_monitor_is_not_fullscreen()
+    {
+        // Çubuk yer bırakınca büyütülmüş pencereler monitörü kaplar; tam ekran sanılırsa çubuk hiç geri gelmez.
+        var mon = new Rect(0, 0, 2560, 1440);
+        Assert.False(FullscreenRule.IsFullscreen(new(-8, -8, 2568, 1448), mon, false, isMaximized: true));
+    }
+
+    [Fact]
     public void Fullscreen_rule()
     {
         var mon = new Rect(0, 0, 2560, 1440);

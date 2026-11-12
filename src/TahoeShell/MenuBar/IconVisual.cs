@@ -71,7 +71,19 @@ internal sealed unsafe class IconVisual : IDisposable
 
     private void OnDeviceReplaced(CompositionGraphicsDevice sender, RenderingDeviceReplacedEventArgs args) => Redraw();
 
+    /// <summary>Görsel (logo PNG/ICO) okunamadı; çağıran varsayılan simgeye düşmeli.</summary>
+    public bool ImageFailed { get; private set; }
+
     private void Redraw()
+    {
+        // Normal çalışmada geçici bir çizim hatası kabuğu kapatmamalı: cihaz kaybı yeniden kurulur,
+        // diğer hatalar günlüğe yazılır ve simge bir sonraki yeniden çizime kadar boş kalır.
+        try { RedrawCore(); }
+        catch (Exception e) when (e is COMException c && DrawingDevice.IsDeviceLost(c.HResult)) { _host.Drawing.HandleDeviceLost(); }
+        catch (Exception e) { _host.LogError(e); }
+    }
+
+    private void RedrawCore()
     {
         int pw = Math.Max(1, (int)MathF.Round(_sizeDip.X * _scale));
         int ph = Math.Max(1, (int)MathF.Round(_sizeDip.Y * _scale));
@@ -88,35 +100,28 @@ internal sealed unsafe class IconVisual : IDisposable
             _surface.Resize(new Windows.Graphics.SizeInt32 { Width = pw, Height = ph });
         }
 
+        // Çizim yüzeyi yalnızca ID2D1DeviceContext verir; SVG için ID2D1DeviceContext5'e QI yapılır.
+        var baseCtx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
+        ID2D1DeviceContext5* ctx = null;
         try
         {
-            // Çizim yüzeyi yalnızca ID2D1DeviceContext verir; SVG için ID2D1DeviceContext5'e QI yapılır.
-            var baseCtx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
-            ID2D1DeviceContext5* ctx = null;
-            try
-            {
-                Guid iid5 = ID2D1DeviceContext5.IID_Guid;
-                baseCtx->QueryInterface(&iid5, (void**)&ctx).ThrowOnFailure();
-                var clear = new D2D1_COLOR_F();
-                ctx->Clear(&clear);
-                var t = new D2D_MATRIX_3X2_F { Anonymous = new() { Anonymous1 = new() { m11 = 1, m22 = 1, dx = ox, dy = oy } } };
-                ctx->SetTransform(&t);
-                if (_glyph != null) DrawSvg(ctx, pw, ph);
-                else if (_imagePath != null) DrawImage(ctx, pw, ph);
-            }
+            Guid iid5 = ID2D1DeviceContext5.IID_Guid;
+            baseCtx->QueryInterface(&iid5, (void**)&ctx).ThrowOnFailure();
+            var clear = new D2D1_COLOR_F();
+            ctx->Clear(&clear);
+            var t = new D2D_MATRIX_3X2_F { Anonymous = new() { Anonymous1 = new() { m11 = 1, m22 = 1, dx = ox, dy = oy } } };
+            ctx->SetTransform(&t);
+            if (_glyph != null) DrawSvg(ctx, pw, ph);
+            else if (_imagePath != null) DrawImage(ctx, pw, ph);
+        }
+        finally
+        {
+            try { ComInterop.EndDraw(_surface); }
             finally
             {
-                try { ComInterop.EndDraw(_surface); }
-                finally
-                {
-                    if (ctx != null) ctx->Release();
-                    baseCtx->Release();
-                }
+                if (ctx != null) ctx->Release();
+                baseCtx->Release();
             }
-        }
-        catch (COMException e) when (DrawingDevice.IsDeviceLost(e.HResult))
-        {
-            _host.Drawing.HandleDeviceLost();
         }
     }
 
@@ -163,9 +168,10 @@ internal sealed unsafe class IconVisual : IDisposable
             var dest = new D2D_RECT_F { left = 0, top = 0, right = pw, bottom = ph };
             ctx->DrawBitmap(bitmap, &dest, 1, D2D1_BITMAP_INTERPOLATION_MODE.D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, null);
         }
-        catch (Exception e) when (e is COMException or FileNotFoundException or ArgumentException)
+        catch (Exception e) when (!(e is COMException c && DrawingDevice.IsDeviceLost(c.HResult)))
         {
-            // Görsel okunamadı: boş kalır; çağıran varsayılan simgeye düşer.
+            // Görsel okunamadı: boş kalır; çağıran (MenuBarWindow) varsayılan simgeye düşer.
+            ImageFailed = true;
         }
         finally
         {

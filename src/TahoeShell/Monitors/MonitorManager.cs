@@ -32,7 +32,12 @@ internal sealed unsafe class MonitorManager : IDisposable
         _debounce = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _debounce.Interval = TimeSpan.FromMilliseconds(500);
         _debounce.IsRepeating = false;
-        _debounce.Tick += (_, _) => Refresh();
+        _debounce.Tick += (_, _) =>
+        {
+            // Zamanlayıcı geri çağrısı WindowRouter'dan geçmez: hata burada günlüğe yazılır.
+            try { Refresh(); }
+            catch (Exception e) { host.LogError(e); }
+        };
         host.DisplayChanged += ScheduleRefresh;
     }
 

@@ -134,9 +134,12 @@ public static class AppName
 
 public static class FullscreenRule
 {
-    /// <summary>Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil) ve masaüstü/kabuk değilse.</summary>
-    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell) =>
-        !isDesktopOrShell &&
+    /// <summary>
+    /// Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil), masaüstü/kabuk değilse ve büyütülmüş
+    /// (maximize) değilse. Büyütülmüş pencereler sayılmaz: çubuk yer bırakınca onlar da monitörü kaplar.
+    /// </summary>
+    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell, bool isMaximized = false) =>
+        !isDesktopOrShell && !isMaximized &&
         window.Left <= monitor.Left && window.Top <= monitor.Top &&
         window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
 }

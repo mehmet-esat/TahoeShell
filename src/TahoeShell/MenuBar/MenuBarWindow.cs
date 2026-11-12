@@ -8,6 +8,7 @@ using Windows.UI.Composition;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace TahoeShell.MenuBar;
 
@@ -29,14 +30,14 @@ internal sealed class MenuBarWindow : SurfaceWindow
     private sealed record Entry(string Id, Visual Visual, Func<Vector2> SizeDip, Action<float> SetScale, Action<Rgba> SetColor);
 
     private readonly ForegroundTracker _tracker;
-    private readonly AppBar _appBar;
+    private AppBar _appBar = null!;
     private readonly List<Entry> _left = [], _right = [];
     private readonly List<IDisposable> _owned = [];
-    private readonly TextVisual _appName, _clock;
-    private readonly ShapeVisual _hover;
-    private readonly CompositionRoundedRectangleGeometry _hoverGeometry;
-    private readonly CompositionColorBrush _hoverBrush;
-    private readonly Windows.System.DispatcherQueueTimer _clockTimer;
+    private TextVisual _appName = null!, _clock = null!;
+    private ShapeVisual _hover = null!;
+    private CompositionRoundedRectangleGeometry _hoverGeometry = null!;
+    private CompositionColorBrush _hoverBrush = null!;
+    private Windows.System.DispatcherQueueTimer? _clockTimer;
     private readonly Dictionary<string, (float X, float W)> _hitDip = [];
     private string? _hovered;
     private bool _trackingLeave;
@@ -56,6 +57,20 @@ internal sealed class MenuBarWindow : SurfaceWindow
     {
         Monitor = monitor;
         _tracker = tracker;
+        try
+        {
+            Build(host, monitor, tracker);
+        }
+        catch
+        {
+            // Yarım kalmış çubuk sızmasın: pencere, AppBar kaydı ve görseller bırakılır.
+            Dispose();
+            throw;
+        }
+    }
+
+    private void Build(ShellHost host, MonitorInfo monitor, ForegroundTracker tracker)
+    {
         var c = host.Compositor;
 
         _hoverGeometry = c.CreateRoundedRectangleGeometry();
@@ -69,10 +84,14 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
         // Sol
         string? logoPath = host.Config.LogoImagePath;
+        IconVisual? custom = null;
         if (!string.IsNullOrEmpty(logoPath) && File.Exists(logoPath))
-            AddIcon(_left, "logo", new IconVisual(host, logoPath, new Vector2(15)), recolor: false);
-        else
-            AddIcon(_left, "logo", new IconVisual(host, Glyphs.Logo, default), recolor: true);
+        {
+            custom = new IconVisual(host, logoPath, new Vector2(15));
+            if (custom.ImageFailed) { custom.Dispose(); custom = null; } // bozuk görsel: görünmez logo yerine varsayılan
+        }
+        if (custom != null) AddIcon(_left, "logo", custom, recolor: false);
+        else AddIcon(_left, "logo", new IconVisual(host, Glyphs.Logo, default), recolor: true);
         _appName = AddText(_left, "app", tracker.AppDisplayName, FontWeight.Bold);
         foreach (var title in MenuTitles) AddText(_left, title, title, FontWeight.Regular);
 
@@ -84,7 +103,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
         _appBar = new AppBar(Handle, AppBarCallback);
         _appBar.PositionChanged += r => { SetBounds(r); Layout(); };
-        _appBar.FullscreenChanged += _ => UpdateFullscreen();
+        // ABN_FULLSCREENAPP monitöre özgü değil ve yalnızca kayıtlı çubuklara gelir: tüm çubuklar yeniden denetler.
+        _appBar.FullscreenChanged += _ => FullscreenHint?.Invoke();
         SetBounds(_appBar.Reserve(monitor.Bounds, HeightPx));
 
         _clockTimer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -92,6 +112,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
         ScheduleClock();
 
         tracker.Changed += OnForegroundChanged;
+        tracker.Moved += OnForegroundMoved;
+        FullscreenHint += UpdateFullscreen;
         host.WallpaperChanged += RefreshTone;
 
         RefreshTone();
@@ -148,7 +170,9 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
     private void RefreshTone()
     {
-        _tone = TextToneRule.ForOrDefault(WallpaperSampler.SampleTopStrip(Monitor, HeightPx));
+        double? lum = WallpaperSampler.SampleTopStrip(Monitor, HeightPx, out Exception? error);
+        if (error != null) Host.LogError(error);
+        _tone = TextToneRule.ForOrDefault(lum);
         Rgba color = _tone == TextTone.Light ? new Rgba(255, 255, 255, 255) : new Rgba(0x1d, 0x1d, 0x1f, 255);
         foreach (var e in _left.Concat(_right)) e.SetColor(color);
         _hoverBrush.Color = _tone == TextTone.Light
@@ -169,21 +193,24 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
     private bool _fullscreenHidden;
 
+    /// <summary>Herhangi bir çubuğa ABN_FULLSCREENAPP geldi: hepsi kendi monitörünü yeniden denetler.</summary>
+    private static event Action? FullscreenHint;
+
+    private void OnForegroundMoved()
+    {
+        ApplyActive(animate: true);
+        UpdateFullscreen();
+    }
+
     /// <summary>
-    /// Bu monitörde tam ekran bir pencere (oyun, video) öndeyse çubuk gizlenir ve yer ayırmayı bırakır.
-    /// ABN_FULLSCREENAPP monitöre özgü olmadığı ve bazı oyunlar göndermediği için ön plan penceresi
-    /// her değişimde ayrıca <see cref="FullscreenRule"/> ile denetlenir.
+    /// Bu monitörü tam ekran bir pencere (oyun, video) kaplıyorsa çubuk gizlenir ve yer ayırmayı bırakır.
+    /// Ön plan penceresine değil monitörün ortasındaki üst pencereye bakılır: tam ekran oyun açıkken odak
+    /// diğer monitöre geçse de çubuk oyunun üstüne çıkmaz.
     /// </summary>
     private unsafe void UpdateFullscreen()
     {
-        bool fullscreen = false;
-        HWND fg = _tracker.Foreground;
-        if (!fg.IsNull && _tracker.MonitorHandle == Monitor.Handle && PInvoke.GetWindowRect(fg, out RECT r))
-        {
-            bool shell = fg == PInvoke.GetShellWindow() || IsDesktopClass(fg);
-            fullscreen = FullscreenRule.IsFullscreen(new Rect(r.left, r.top, r.right, r.bottom), Monitor.Bounds, shell);
-        }
-        if (fullscreen == _fullscreenHidden) return;
+        bool? covered = CenterWindowIsFullscreen();
+        if (covered is not { } fullscreen || fullscreen == _fullscreenHidden) return;
         _fullscreenHidden = fullscreen;
         if (fullscreen)
         {
@@ -195,6 +222,28 @@ internal sealed class MenuBarWindow : SurfaceWindow
             SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
             Show();
         }
+    }
+
+    /// <summary>true/false; null: karar verilemez (ortada kendi pencerelerimizden biri var), durum korunur.</summary>
+    private unsafe bool? CenterWindowIsFullscreen()
+    {
+        var b = Monitor.Bounds;
+        HWND hit = PInvoke.WindowFromPoint(new System.Drawing.Point((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2));
+        if (hit.IsNull) return false;
+        HWND root = PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT);
+        if (root.IsNull) return false;
+
+        uint pid, shellPid;
+        PInvoke.GetWindowThreadProcessId(root, &pid);
+        if (pid == (uint)Environment.ProcessId) return null;
+        // Masaüstü, Görev Görünümü, Başlat: Explorer'ın kendi yüzeyleri tam ekran sayılmaz.
+        PInvoke.GetWindowThreadProcessId(PInvoke.GetShellWindow(), &shellPid);
+        bool shell = pid == shellPid || IsDesktopClass(root);
+
+        if (!PInvoke.IsWindowVisible(root) || PInvoke.IsIconic(root)) return false;
+        if (!PInvoke.GetWindowRect(root, out RECT r)) return false;
+        return FullscreenRule.IsFullscreen(new Rect(r.left, r.top, r.right, r.bottom), Monitor.Bounds, shell,
+            isMaximized: PInvoke.IsZoomed(root));
     }
 
     private static unsafe bool IsDesktopClass(HWND hwnd)
@@ -227,6 +276,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
     private void ScheduleClock()
     {
+        if (_clockTimer is null) return;
         var now = DateTime.Now;
         _clockTimer.Interval = TimeSpan.FromSeconds(60 - now.Second) - TimeSpan.FromMilliseconds(now.Millisecond)
                                + TimeSpan.FromMilliseconds(50);
@@ -236,13 +286,20 @@ internal sealed class MenuBarWindow : SurfaceWindow
 
     private void OnClockTick(Windows.System.DispatcherQueueTimer sender, object args)
     {
+        // Zamanlayıcı geri çağrısı WindowRouter'dan geçmez: hata burada günlüğe yazılır, saat çalışmaya devam eder.
+        try { TickClock(); }
+        catch (Exception e) { Host.LogError(e); }
+        ScheduleClock();
+    }
+
+    private void TickClock()
+    {
         string text = ClockFormat.Format(DateTime.Now);
         if (_clock.Text != text)
         {
             _clock.Text = text;
             Layout();
         }
-        ScheduleClock(); // her seferinde dakika başına yeniden hizala (uyku/saat değişikliği kaymasın)
     }
 
     // ---- Fare ----
@@ -297,7 +354,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         screenBottomLeft = new System.Drawing.Point
         {
             X = Monitor.Bounds.Left + (int)MathF.Round((hit.X - HoverPadDip) * Scale),
-            Y = Monitor.Bounds.Top + HeightPx,
+            Y = Bounds.bottom, // çubuğun gerçek altı (başka bir üst AppBar onu aşağı itmiş olabilir)
         };
         return true;
     }
@@ -347,12 +404,19 @@ internal sealed class MenuBarWindow : SurfaceWindow
         Layout();
     }
 
+    private bool _disposed;
+
     public override void Dispose()
     {
-        _clockTimer.Stop();
+        // Yarım kurulumdan da çağrılabilir: alanlar boş olabilir.
+        if (_disposed) return;
+        _disposed = true;
+        _clockTimer?.Stop();
         _tracker.Changed -= OnForegroundChanged;
+        _tracker.Moved -= OnForegroundMoved;
+        FullscreenHint -= UpdateFullscreen;
         Host.WallpaperChanged -= RefreshTone;
-        _appBar.Dispose();
+        _appBar?.Dispose();
         foreach (var d in _owned) d.Dispose();
         base.Dispose();
     }

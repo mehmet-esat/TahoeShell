@@ -4,6 +4,7 @@ using TahoeShell.Hosting;
 using TahoeShell.Startup;
 using Windows.Win32;
 using Windows.Win32.Foundation;
+using Windows.Win32.Security;
 using Windows.Win32.System.Shutdown;
 using Windows.Win32.UI.Input.KeyboardAndMouse;
 using Windows.Win32.UI.Shell;
@@ -26,7 +27,7 @@ internal static unsafe class MenuCommands
         new("Bu Bilgisayar Hakkında", () => Open("ms-settings:about")),
         new("Sistem Ayarları…", () => Open("ms-settings:")),
         MenuItem.Separator,
-        new("Uyku", () => PInvoke.SetSuspendState(false, false, false)),
+        new("Uyku", Sleep),
         new("Yeniden Başlat…", () => confirm("Bilgisayar şimdi yeniden başlatılsın mı?", "Yeniden Başlat",
             () => Run("shutdown.exe", "/r /t 0"))),
         new("Kapat…", () => confirm("Bilgisayar şimdi kapatılsın mı?", "Kapat",
@@ -42,9 +43,9 @@ internal static unsafe class MenuCommands
     /// <summary>Uygulama adı menüsü (macOS'taki uygulama menüsünün genel karşılığı).</summary>
     public static IReadOnlyList<MenuItem> App(string appName, HWND target) =>
     [
-        new($"{appName} Gizle", () => SysCommand(target, SC_MINIMIZE)),
+        new($"{appName} Gizle", () => SysCommand(target, SC_MINIMIZE), IsEnabled: !IsShellTarget(target)),
         MenuItem.Separator,
-        new($"{appName} Uygulamasından Çık", () => SysCommand(target, SC_CLOSE)),
+        new($"{appName} Uygulamasından Çık", () => SysCommand(target, SC_CLOSE), IsEnabled: !IsShellTarget(target)),
     ];
 
     public static IReadOnlyList<MenuItem> File(HWND target) =>
@@ -77,14 +78,18 @@ internal static unsafe class MenuCommands
         new("Bu Bilgisayar", () => Run("explorer.exe", "shell:MyComputerFolder")),
     ];
 
-    public static IReadOnlyList<MenuItem> Window(HWND target) =>
-    [
-        new("Küçült", () => SysCommand(target, SC_MINIMIZE)),
-        new(PInvoke.IsZoomed(target) ? "Önceki Boyut" : "Büyüt",
-            () => SysCommand(target, PInvoke.IsZoomed(target) ? SC_RESTORE : SC_MAXIMIZE)),
-        MenuItem.Separator,
-        new("Kapat", () => SysCommand(target, SC_CLOSE)),
-    ];
+    public static IReadOnlyList<MenuItem> Window(HWND target)
+    {
+        bool enabled = !IsShellTarget(target);
+        return
+        [
+            new("Küçült", () => SysCommand(target, SC_MINIMIZE), IsEnabled: enabled),
+            new(PInvoke.IsZoomed(target) ? "Önceki Boyut" : "Büyüt",
+                () => SysCommand(target, PInvoke.IsZoomed(target) ? SC_RESTORE : SC_MAXIMIZE), IsEnabled: enabled),
+            MenuItem.Separator,
+            new("Kapat", () => SysCommand(target, SC_CLOSE), IsEnabled: enabled),
+        ];
+    }
 
     public static IReadOnlyList<MenuItem> Help() =>
     [
@@ -107,15 +112,55 @@ internal static unsafe class MenuCommands
 
     // ---- yardımcılar ----
 
+    /// <summary>
+    /// Hedef masaüstü/kabuk mu: masaüstüne SC_CLOSE ya da Alt+F4 göndermek Windows'un "Kapat" iletişim
+    /// kutusunu açar; bu yüzden pencere komutları masaüstünde devre dışıdır.
+    /// </summary>
+    public static bool IsShellTarget(HWND target)
+    {
+        if (target.IsNull || target == PInvoke.GetShellWindow()) return true;
+        Span<char> buf = stackalloc char[32];
+        int n = PInvoke.GetClassName(target, buf);
+        var name = buf[..Math.Max(n, 0)];
+        return name.SequenceEqual("Progman") || name.SequenceEqual("WorkerW") || name.SequenceEqual("Shell_TrayWnd");
+    }
+
     private static void SysCommand(HWND target, uint command)
     {
-        if (!target.IsNull) PInvoke.PostMessage(target, PInvoke.WM_SYSCOMMAND, command, 0);
+        if (!IsShellTarget(target)) PInvoke.PostMessage(target, PInvoke.WM_SYSCOMMAND, command, 0);
+    }
+
+    /// <summary>Uyku: SetSuspendState, işlem belirtecinde kapatma yetkisi etkin olmadan başarısız olur.</summary>
+    private static void Sleep()
+    {
+        EnableShutdownPrivilege();
+        if (!PInvoke.SetSuspendState(false, false, false))
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError(), "Uyku başlatılamadı");
+    }
+
+    private static void EnableShutdownPrivilege()
+    {
+        HANDLE token;
+        if (!PInvoke.OpenProcessToken(PInvoke.GetCurrentProcess(),
+                TOKEN_ACCESS_MASK.TOKEN_ADJUST_PRIVILEGES | TOKEN_ACCESS_MASK.TOKEN_QUERY, &token))
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
+        try
+        {
+            var tp = new TOKEN_PRIVILEGES { PrivilegeCount = 1 };
+            fixed (char* name = PInvoke.SE_SHUTDOWN_NAME)
+                if (!PInvoke.LookupPrivilegeValue(null, name, &tp.Privileges.e0.Luid))
+                    throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
+            tp.Privileges.e0.Attributes = TOKEN_PRIVILEGES_ATTRIBUTES.SE_PRIVILEGE_ENABLED;
+            if (!PInvoke.AdjustTokenPrivileges(token, false, &tp, 0, null, null))
+                throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastPInvokeError());
+        }
+        finally { PInvoke.CloseHandle(token); }
     }
 
     /// <summary>Hedef pencereye (öne alınmış olmalı) Ctrl+tuş ya da tek tuş gönderir.</summary>
     private static void Keys(HWND target, VIRTUAL_KEY key, bool ctrl = true)
     {
-        if (target.IsNull) return;
+        if (IsShellTarget(target)) return;
         PInvoke.SetForegroundWindow(target);
         Span<INPUT> inputs = stackalloc INPUT[4];
         int n = 0;

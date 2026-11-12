@@ -131,3 +131,14 @@ SetSuspendState
 GetApplicationUserModelId
 SHCreateItemFromParsingName
 IShellItem
+WindowFromPoint
+IsIconic
+GetAncestor
+IsWindowVisible
+OpenProcessToken
+LookupPrivilegeValue
+AdjustTokenPrivileges
+TOKEN_PRIVILEGES
+SE_SHUTDOWN_NAME
+GetCurrentProcess
+WM_KEYUP

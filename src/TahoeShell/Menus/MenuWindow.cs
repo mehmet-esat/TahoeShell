@@ -114,7 +114,12 @@ internal sealed class MenuWindow : SurfaceWindow
         var menu = new MenuWindow(host, items, anchorPx, monitor, previousForeground, onClosed);
         _current = menu;
         PInvoke.ShowWindow(menu.Handle, SHOW_WINDOW_CMD.SW_SHOW);
-        PInvoke.SetForegroundWindow(menu.Handle);
+        // Odak alamayan menü takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
+        if (!PInvoke.SetForegroundWindow(menu.Handle))
+        {
+            host.LogError(new InvalidOperationException("Menü odağı alamadı (ön plan kilidi); kapatıldı."));
+            menu.Close(restoreFocus: false);
+        }
     }
 
     /// <summary>Açık menüyü kapatır; odak önceki pencereye döner.</summary>
@@ -220,7 +225,9 @@ internal sealed class MenuWindow : SurfaceWindow
         if (_nav.Selected < 0 || !_items[_nav.Selected].IsSelectable) return;
         var item = _items[_nav.Selected];
         Close(restoreFocus: true);       // önce odağı önceki pencereye ver ki komut ona gitsin
-        item.Invoke?.Invoke();
+        // Hiçbir menü komutunun hatası kabuğu kapatmamalı (kilitli kayıt, başarısız Uyku…): günlüğe yaz.
+        try { item.Invoke?.Invoke(); }
+        catch (Exception e) { Host.LogError(e); }
     }
 
     private void Close(bool restoreFocus)
@@ -267,6 +274,12 @@ internal sealed class MenuWindow : SurfaceWindow
                 }
                 return 0;
 
+            // Enter/Boşluk bırakmada: basmada çalışsaydı basılı tuşun tekrarları hedef uygulamaya
+            // (ör. Not Defteri'ne yeni satır) giderdi.
+            case PInvoke.WM_KEYUP when (VIRTUAL_KEY)(ushort)w.Value is VIRTUAL_KEY.VK_RETURN or VIRTUAL_KEY.VK_SPACE:
+                Activate();
+                return 0;
+
             case PInvoke.WM_KEYDOWN:
                 switch ((VIRTUAL_KEY)(ushort)w.Value)
                 {
@@ -274,7 +287,6 @@ internal sealed class MenuWindow : SurfaceWindow
                     case VIRTUAL_KEY.VK_UP: _nav.Up(); UpdateSelection(); break;
                     case VIRTUAL_KEY.VK_HOME: _nav.Home(); UpdateSelection(); break;
                     case VIRTUAL_KEY.VK_END: _nav.End(); UpdateSelection(); break;
-                    case VIRTUAL_KEY.VK_RETURN: case VIRTUAL_KEY.VK_SPACE: Activate(); break;
                     case VIRTUAL_KEY.VK_ESCAPE: Close(restoreFocus: true); break;
                     case VIRTUAL_KEY.VK_LEFT: NavigateSibling?.Invoke(-1); break;
                     case VIRTUAL_KEY.VK_RIGHT: NavigateSibling?.Invoke(+1); break;

@@ -23,6 +23,7 @@ internal sealed class MenuBarController : IDisposable
     {
         _host = host;
         _bars = bars;
+        bars.BarsRebuilding += MenuWindow.CloseAll; // menüler, ait oldukları çubuk yıkılmadan kapanır
         bars.BarsRebuilt += Subscribe;
         MenuWindow.NavigateSibling += OnNavigateSibling;
         Subscribe();
@@ -108,6 +109,7 @@ internal sealed class MenuBarController : IDisposable
     {
         MenuWindow.NavigateSibling -= OnNavigateSibling;
         _bars.BarsRebuilt -= Subscribe;
+        _bars.BarsRebuilding -= MenuWindow.CloseAll;
         MenuWindow.CloseAll();
     }
 }
