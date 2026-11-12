@@ -1,0 +1,163 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using TahoeShell.Core.Theming;
+using TahoeShell.Hosting;
+using TahoeShell.Interop;
+using Windows.UI.Composition;
+using Windows.Win32.Graphics.Direct2D;
+using Windows.Win32.Graphics.Direct2D.Common;
+using Windows.Win32.Graphics.DirectWrite;
+using WinSize = Windows.Foundation.Size;
+
+namespace TahoeShell.Text;
+
+internal enum FontWeight { Regular = 400, Semibold = 600, Bold = 700 }
+
+/// <summary>
+/// DirectWrite ile çizilmiş tek satır metin. Görsel boyutu fiziksel piksel; metin, renk veya ölçek
+/// değişince yeniden çizilir. GPU cihazı değişince kendini yeniden çizer.
+/// </summary>
+internal sealed unsafe class TextVisual : IDisposable
+{
+    private const int DXGI_ERROR_DEVICE_REMOVED = unchecked((int)0x887A0005);
+    private const int DXGI_ERROR_DEVICE_RESET = unchecked((int)0x887A0007);
+
+    private readonly ShellHost _host;
+    private readonly float _sizeDip;
+    private readonly FontWeight _weight;
+    private readonly CompositionSurfaceBrush _brush;
+    private CompositionDrawingSurface? _surface;
+    private string _text;
+    private Rgba _color;
+    private float _scale = 1;
+    private bool _shadow;
+
+    public SpriteVisual Visual { get; }
+
+    /// <summary>Metnin DIP cinsinden boyutu (yerleşim için).</summary>
+    public Vector2 SizeDip { get; private set; }
+
+    public TextVisual(ShellHost host, string text, float sizeDip, FontWeight weight, Rgba color)
+    {
+        _host = host;
+        _text = text;
+        _sizeDip = sizeDip;
+        _weight = weight;
+        _color = color;
+        var c = host.Compositor;
+        _brush = c.CreateSurfaceBrush();
+        _brush.Stretch = CompositionStretch.None;
+        _brush.HorizontalAlignmentRatio = 0;
+        _brush.VerticalAlignmentRatio = 0;
+        Visual = c.CreateSpriteVisual();
+        Visual.Brush = _brush;
+        host.Drawing.Graphics.RenderingDeviceReplaced += OnDeviceReplaced;
+        Redraw();
+    }
+
+    public string Text { get => _text; set { if (_text != value) { _text = value; Redraw(); } } }
+    public Rgba Color { get => _color; set { if (_color != value) { _color = value; Redraw(); } } }
+    public float Scale { get => _scale; set { if (_scale != value) { _scale = value; Redraw(); } } }
+
+    /// <summary>Menü çubuğu için hafif, bulanık metin gölgesi (taslak: 0 0 6px rgba(0,0,0,.18)).</summary>
+    public bool Shadow
+    {
+        get => _shadow;
+        set
+        {
+            _shadow = value;
+            if (!value) { Visual.Shadow = null; return; }
+            var s = _host.Compositor.CreateDropShadow();
+            s.SourcePolicy = CompositionDropShadowSourcePolicy.InheritFromVisualContent;
+            s.BlurRadius = 6 * _scale;
+            s.Offset = Vector3.Zero;
+            s.Color = Windows.UI.Color.FromArgb(46, 0, 0, 0);
+            Visual.Shadow = s;
+        }
+    }
+
+    private void OnDeviceReplaced(CompositionGraphicsDevice sender, RenderingDeviceReplacedEventArgs args) => Redraw();
+
+    private void Redraw()
+    {
+        var dw = _host.Drawing.DWrite;
+        IDWriteTextFormat* fmt = null;
+        IDWriteTextLayout* layout = null;
+        try
+        {
+            fixed (char* family = "Segoe UI Variable Text")
+            fixed (char* locale = "tr-TR")
+                dw->CreateTextFormat(family, null, (DWRITE_FONT_WEIGHT)(int)_weight,
+                    DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL,
+                    _sizeDip * _scale, locale, &fmt);
+            fixed (char* str = _text)
+                dw->CreateTextLayout(str, (uint)_text.Length, fmt, 16384, 16384, &layout);
+
+            DWRITE_TEXT_METRICS m;
+            layout->GetMetrics(&m);
+            // Tam piksele yuvarla (bulanık metin olmasın); kenar yumuşatması için 1 px pay.
+            int pw = Math.Max(1, (int)MathF.Ceiling(m.widthIncludingTrailingWhitespace) + 2);
+            int ph = Math.Max(1, (int)MathF.Ceiling(m.height) + 2);
+            Visual.Size = new Vector2(pw, ph);
+            SizeDip = new Vector2(pw, ph) / _scale;
+
+            if (_surface is null)
+            {
+                _surface = _host.Drawing.Graphics.CreateDrawingSurface(new WinSize(pw, ph),
+                    Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                    Windows.Graphics.DirectX.DirectXAlphaMode.Premultiplied);
+                _brush.Surface = _surface;
+            }
+            else
+            {
+                _surface.Resize(new Windows.Graphics.SizeInt32 { Width = pw, Height = ph });
+            }
+
+            Draw(layout);
+            if (_shadow) Shadow = true; // ölçeğe göre bulanıklığı güncelle
+        }
+        finally
+        {
+            if (layout != null) layout->Release();
+            if (fmt != null) fmt->Release();
+        }
+    }
+
+    private void Draw(IDWriteTextLayout* layout)
+    {
+        ID2D1DeviceContext* ctx;
+        try
+        {
+            ctx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface!, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
+            try
+            {
+                var clear = new D2D1_COLOR_F();
+                ctx->Clear(&clear);
+                ctx->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                var color = new D2D1_COLOR_F { r = _color.R / 255f, g = _color.G / 255f, b = _color.B / 255f, a = _color.A / 255f };
+                ID2D1SolidColorBrush* brush;
+                ctx->CreateSolidColorBrush(&color, null, &brush);
+                ctx->DrawTextLayout(new D2D_POINT_2F { x = ox + 1, y = oy + 1 }, layout, (ID2D1Brush*)brush,
+                    D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                brush->Release();
+            }
+            finally
+            {
+                ComInterop.EndDraw(_surface!);
+                ctx->Release();
+            }
+        }
+        catch (COMException e) when (e.HResult is DXGI_ERROR_DEVICE_REMOVED or DXGI_ERROR_DEVICE_RESET)
+        {
+            // Yeni cihaz kurulunca RenderingDeviceReplaced gelir ve yeniden çizeriz.
+            _host.Drawing.RecreateRenderingDevice();
+        }
+    }
+
+    public void Dispose()
+    {
+        _host.Drawing.Graphics.RenderingDeviceReplaced -= OnDeviceReplaced;
+        _surface?.Dispose();
+        Visual.Dispose();
+    }
+}

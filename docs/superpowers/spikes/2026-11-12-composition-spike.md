@@ -54,3 +54,18 @@ Ortam kararı (kullanıcı, 2026-11-12): Windows görev çubuğu Ayarlar'dan **a
 | Zorla sonlandırma | Görev çubukları gizli kaldı (beklenen), işaret duruyor; yeniden açılış önce geri getirip yeniden gizledi |
 | Explorer yeniden başladı | TaskbarCreated ile ikisi de yeniden gizlendi |
 | Tema olayı | Task 7 galerisinde görsel olarak doğrulanacak |
+
+## 1a doğrulama — Task 6–7 (metin, cam yüzeyi, galeri)
+
+`TahoeShell.exe --gallery` (çıkış Ctrl+Alt+Shift+Q). 5 cam yüzey (hap, kutucuk, daire, panel, menü) + 9 metin.
+
+| Kontrol | Sonuç |
+|---|---|
+| Açık tema, referans duvar kağıdı üstünde | `assets/galeri-acik.png` — buzlu lavanta cam, koyu yazı; sağdaki gerçek Tahoe denetim merkeziyle uyumlu |
+| Koyu tema | `assets/galeri-koyu.png` — füme cam, beyaz yazı |
+| Saydamlık efektleri kapalı | `assets/galeri-saydamlik-kapali.png` — yarı saydam düz dolgu, gri/siyah kutu yok; açınca cam geri geldi |
+| Açık↔koyu 5 kez hızlı | `assets/galeri-hizli-gecis.png` — son tema (koyu) doğru, ara renkte kalan yok |
+| Türkçe karakterler (ş ğ ı İ ö ç) | Doğru |
+| RAM (AOT, 30 sn boşta) | **16,9 MB** özel çalışma kümesi, CPU **%0** |
+| AOT/trim uyarısı | 0 |
+| Karışık DPI (%100 ↔ %150) | Denenmedi: iki monitör de aynı ölçekte. `WM_DPICHANGED` işleniyor; 1b'de menü çubuğu her monitörde açılınca doğrulanacak |
