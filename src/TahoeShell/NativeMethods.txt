@@ -37,3 +37,26 @@ IDWriteFactory
 IDWriteTextFormat
 IDWriteTextLayout
 HWND_TOPMOST
+// Kabuk ana bilgisayarı
+RegisterHotKey
+UnregisterHotKey
+RegisterWindowMessage
+FindWindow
+EnumWindows
+GetClassName
+SHAppBarMessage
+APPBARDATA
+ABM_GETSTATE
+ABS_AUTOHIDE
+WM_SETTINGCHANGE
+WM_HOTKEY
+WM_ENDSESSION
+WM_MOUSEACTIVATE
+MA_NOACTIVATE
+HTTRANSPARENT
+SetLastError
+SetWinEventHook
+UnhookWinEvent
+EVENT_OBJECT_SHOW
+WINEVENT_OUTOFCONTEXT
+WINEVENT_SKIPOWNPROCESS

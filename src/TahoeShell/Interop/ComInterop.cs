@@ -78,6 +78,21 @@ internal static unsafe class ComInterop
         finally { Marshal.Release(interop); }
     }
 
+    // ---- ICompositionGraphicsDeviceInterop ----
+
+    private static readonly Guid IID_ICompositionGraphicsDeviceInterop = new("A116FF71-F8BF-4C8A-9C98-70779A32A9C8");
+
+    public static void SetRenderingDevice(CompositionGraphicsDevice device, nint renderingDevice)
+    {
+        nint interop = QueryInterface(device, IID_ICompositionGraphicsDeviceInterop);
+        try
+        {
+            var fn = (delegate* unmanaged[Stdcall]<nint, nint, int>)VTable(interop)[4];
+            Marshal.ThrowExceptionForHR(fn(interop, renderingDevice));
+        }
+        finally { Marshal.Release(interop); }
+    }
+
     // ---- ICompositionDrawingSurfaceInterop ----
 
     /// <summary>

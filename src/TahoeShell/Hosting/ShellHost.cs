@@ -1,0 +1,148 @@
+using System.Runtime.InteropServices;
+using TahoeShell.Core.Config;
+using TahoeShell.Core.Theming;
+using TahoeShell.Interop;
+using Windows.UI.Composition;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.UI.Input.KeyboardAndMouse;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace TahoeShell.Hosting;
+
+/// <summary>
+/// Sürecin tek UI iş parçacığı: DispatcherQueue, Compositor, çizim cihazı, ayarlar ve sistem
+/// bildirimlerini dinleyen gizli pencere.
+/// </summary>
+internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
+{
+    private const int ExitHotkeyId = 1;
+    private const uint VK_Q = 0x51;
+
+    private readonly HWND _messageWindow;
+    private readonly uint _taskbarCreatedMsg;
+    private bool _exiting;
+
+    public Compositor Compositor { get; }
+    public DrawingDevice Drawing { get; }
+    public ShellConfig Config { get; }
+    public ConfigStore ConfigStore { get; }
+    public string DataDirectory { get; }
+    public ThemeMode Theme { get; private set; }
+    public bool TransparencyEnabled { get; private set; }
+
+    public event Action? ThemeChanged;
+    public event Action? TransparencyChanged;
+    public event Action? TaskbarRecreated;
+    /// <summary>Oturum kapanıyor ya da çıkış istendi; görev çubuğu hemen geri yüklenmeli.</summary>
+    public event Action? Exiting;
+
+    public ShellHost(string dataDirectory)
+    {
+        DataDirectory = dataDirectory;
+        ConfigStore = new ConfigStore(dataDirectory);
+        Config = ConfigStore.Load();
+
+        ComInterop.CreateDispatcherQueueForCurrentThread();
+        Compositor = new Compositor();
+        Drawing = new DrawingDevice(Compositor);
+
+        Theme = SystemSettingsWatcher.ReadTheme();
+        TransparencyEnabled = SystemSettingsWatcher.ReadTransparency();
+
+        // Yayın mesajlarını (WM_SETTINGCHANGE, TaskbarCreated) almak için gizli üst düzey pencere;
+        // HWND_MESSAGE pencereleri yayın almaz.
+        _messageWindow = WindowRouter.Create("TahoeShell.Host", WINDOW_EX_STYLE.WS_EX_TOOLWINDOW, WINDOW_STYLE.WS_POPUP, 0, 0, 0, 0);
+        WindowRouter.Register(_messageWindow, this);
+        _taskbarCreatedMsg = PInvoke.RegisterWindowMessage("TaskbarCreated");
+
+        // Geçici çıkış yolu (logo menüsü 1b'de gelene kadar): Ctrl+Alt+Shift+Q
+        PInvoke.RegisterHotKey(_messageWindow, ExitHotkeyId,
+            HOT_KEY_MODIFIERS.MOD_CONTROL | HOT_KEY_MODIFIERS.MOD_ALT | HOT_KEY_MODIFIERS.MOD_SHIFT | HOT_KEY_MODIFIERS.MOD_NOREPEAT, VK_Q);
+
+        WindowRouter.OnError = e =>
+        {
+            LogError(e);
+            Exit();
+        };
+    }
+
+    public void Run()
+    {
+        while (PInvoke.GetMessage(out MSG msg, HWND.Null, 0, 0))
+        {
+            PInvoke.TranslateMessage(msg);
+            PInvoke.DispatchMessage(msg);
+        }
+    }
+
+    /// <summary>Temiz kapanış: <see cref="Exiting"/> çağrılır, mesaj döngüsü biter.</summary>
+    public void Exit()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        Exiting?.Invoke();
+        PInvoke.PostQuitMessage(0);
+    }
+
+    public void LogError(Exception e)
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDirectory);
+            File.AppendAllText(Path.Combine(DataDirectory, "error.log"), $"[{DateTime.Now:O}] {e}{Environment.NewLine}");
+        }
+        catch (IOException) { }
+    }
+
+    public nint WndProc(HWND hwnd, uint msg, WPARAM w, LPARAM l, out bool handled)
+    {
+        handled = false;
+        if (msg == _taskbarCreatedMsg)
+        {
+            TaskbarRecreated?.Invoke();
+            return 0;
+        }
+        switch (msg)
+        {
+            case PInvoke.WM_HOTKEY when (int)w.Value == ExitHotkeyId:
+                handled = true;
+                Exit();
+                return 0;
+
+            case PInvoke.WM_ENDSESSION when w.Value != 0:
+                Exiting?.Invoke();
+                return 0;
+
+            case PInvoke.WM_SETTINGCHANGE when l.Value != 0
+                && Marshal.PtrToStringUni(l.Value) == "ImmersiveColorSet":
+                RefreshSystemSettings();
+                return 0;
+        }
+        return 0;
+    }
+
+    private void RefreshSystemSettings()
+    {
+        var theme = SystemSettingsWatcher.ReadTheme();
+        if (theme != Theme)
+        {
+            Theme = theme;
+            ThemeChanged?.Invoke();
+        }
+        bool transparency = SystemSettingsWatcher.ReadTransparency();
+        if (transparency != TransparencyEnabled)
+        {
+            TransparencyEnabled = transparency;
+            TransparencyChanged?.Invoke();
+        }
+    }
+
+    public void Dispose()
+    {
+        PInvoke.UnregisterHotKey(_messageWindow, ExitHotkeyId);
+        WindowRouter.Unregister(_messageWindow);
+        PInvoke.DestroyWindow(_messageWindow);
+        Drawing.Dispose();
+    }
+}

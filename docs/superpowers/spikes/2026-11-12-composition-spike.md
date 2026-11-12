@@ -41,3 +41,16 @@ $c = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess
 - `GlassStyle.Saturation = 1.9`, `Brightness = 1.08` (Task 3; plan arayüzüne `Brightness` alanı eklenir).
 - `GlassSurface` arka planı = `ColorMatrixEffect` fırçası, kaynak `CreateHostBackdropBrush()` (Task 7).
 - Spike'ta metin 15 px; taslak ölçüsü Task 6/7 doğrulamasında ayarlanır.
+
+## 1a doğrulama — Task 5 (görev çubuğu)
+
+Ortam kararı (kullanıcı, 2026-11-12): Windows görev çubuğu Ayarlar'dan **alta + otomatik gizle**. Üstteki yerleşik görev çubuğu (`TaskbarLocation=1`) gizliyken ve Windows'un kendi otomatik gizlemesi açıkken bile iki monitörde 48 px ayırıyordu; `ABM_SETSTATE` ve `StuckRects3` bu yapıda etkisiz.
+
+| Senaryo | Sonuç |
+|---|---|
+| Çalışırken | İki görev çubuğu gizli, çalışma alanı iki monitörde tam ekran |
+| İkinci kopya | 2 sn içinde çıktı, görev çubuğuna dokunmadı |
+| Temiz çıkış (Ctrl+Alt+Shift+Q) | Görev çubukları geri geldi, işaret silindi |
+| Zorla sonlandırma | Görev çubukları gizli kaldı (beklenen), işaret duruyor; yeniden açılış önce geri getirip yeniden gizledi |
+| Explorer yeniden başladı | TaskbarCreated ile ikisi de yeniden gizlendi |
+| Tema olayı | Task 7 galerisinde görsel olarak doğrulanacak |
