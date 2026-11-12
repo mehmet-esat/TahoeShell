@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TahoeShell.Core/TahoeShell.Core.csproj" />
+    <Project Path="src/TahoeShell/TahoeShell.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TahoeShell.Core.Tests/TahoeShell.Core.Tests.csproj" />
+  </Folder>
+</Solution>
