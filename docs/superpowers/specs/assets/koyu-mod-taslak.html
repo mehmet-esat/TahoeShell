@@ -1,0 +1,217 @@
+<title>TahoeShell Koyu Mod</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root{
+    /* Sayfa: tek sütun, sahne üstte, seçim düğmeleri altta */
+    --page-bg:#f4f5f9; --page-fg:#1b1d26; --muted:#5d6275; --line:#d6d9e4; --chip:#ffffff; --accent:#2f6bff;
+    --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3;--line:#2c2f3d;--chip:#1c1e28;color-scheme:dark}}
+  :root[data-theme="dark"]{--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3;--line:#2c2f3d;--chip:#1c1e28;color-scheme:dark}
+  body{background:var(--page-bg);color:var(--page-fg);font-family:var(--ui);
+    padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px}
+  main{max-width:1100px;margin:0 auto;display:grid;gap:14px}
+  h1{font-size:1.45rem;margin:0;text-wrap:balance}
+  p{margin:0;color:var(--muted);max-width:68ch;line-height:1.5}
+
+  /* ---------- tema değişkenleri (sahne) ---------- */
+  .stage{
+    --tint-a:rgba(255,255,255,.30); --tint-b:rgba(255,255,255,.08); --tint-c:rgba(255,255,255,.14);
+    --filter:blur(18px) saturate(190%) brightness(1.08);
+    --edge-strong:rgba(255,255,255,.75); --edge-weak:rgba(255,255,255,.28); --inner:rgba(255,255,255,.10);
+    --glow:rgba(255,255,255,.28); --shadow:rgba(15,10,90,.28);
+    --text:#fff; --text-shadow:0 0 6px rgba(0,0,0,.18);
+    --ic-on-bg:#fff; --ic-on-fg:#2f6bff; --ic-off-bg:rgba(255,255,255,.22); --ic-off-fg:#fff;
+    --circ-on-bg:#fff; --circ-on-fg:#111; --circ-fg:#fff;
+    --track:rgba(255,255,255,.22); --fill:#fff; --sep:rgba(255,255,255,.45); --hr:rgba(255,255,255,.3);
+    --mb-text:#fff;
+  }
+  .stage[data-mode="light-dark-text"]{
+    --tint-a:rgba(255,255,255,.62); --tint-b:rgba(255,255,255,.40); --tint-c:rgba(255,255,255,.50);
+    --filter:blur(18px) saturate(170%) brightness(1.12);
+    --edge-strong:rgba(255,255,255,.95); --edge-weak:rgba(255,255,255,.45); --inner:rgba(255,255,255,.20);
+    --glow:rgba(255,255,255,.40); --shadow:rgba(15,10,90,.22);
+    --text:#1d1d1f; --text-shadow:none;
+    --ic-on-bg:#2f6bff; --ic-on-fg:#fff; --ic-off-bg:rgba(0,0,0,.08); --ic-off-fg:#1d1d1f;
+    --circ-on-bg:#2f6bff; --circ-on-fg:#fff; --circ-fg:#1d1d1f;
+    --track:rgba(0,0,0,.10); --fill:#fff; --sep:rgba(0,0,0,.18); --hr:rgba(0,0,0,.12);
+  }
+  .stage[data-mode="dark"]{
+    --tint-a:rgba(44,44,52,.62); --tint-b:rgba(22,22,28,.48); --tint-c:rgba(32,32,40,.55);
+    --filter:blur(18px) saturate(150%) brightness(.82);
+    --edge-strong:rgba(255,255,255,.38); --edge-weak:rgba(255,255,255,.10); --inner:rgba(255,255,255,.04);
+    --glow:rgba(255,255,255,.10); --shadow:rgba(0,0,0,.45);
+    --text:#f5f5f7; --text-shadow:0 0 6px rgba(0,0,0,.35);
+    --ic-on-bg:#2f6bff; --ic-on-fg:#fff; --ic-off-bg:rgba(255,255,255,.14); --ic-off-fg:#f5f5f7;
+    --circ-on-bg:#2f6bff; --circ-on-fg:#fff; --circ-fg:#f5f5f7;
+    --track:rgba(255,255,255,.14); --fill:#f5f5f7; --sep:rgba(255,255,255,.25); --hr:rgba(255,255,255,.14);
+  }
+  .stage *{transition:background-color .25s,color .25s,fill .25s,box-shadow .25s}
+
+  /* ---------- sahne (onaylı taslaktan) ---------- */
+  .stage{position:relative;width:100%;aspect-ratio:16/10;border-radius:14px;overflow:hidden;
+    font-family:var(--ui);color:var(--text);user-select:none;container-type:inline-size}
+  .wall{position:absolute;inset:0;width:100%;height:100%;transition:opacity .3s}
+  .wall.night{opacity:0} .stage[data-wall="night"] .wall.night{opacity:1}
+  .glass{position:relative;background:linear-gradient(135deg,var(--tint-a),var(--tint-b) 45%,var(--tint-c));
+    backdrop-filter:var(--filter);-webkit-backdrop-filter:var(--filter);
+    box-shadow:inset 1.2px 1.2px 0 var(--edge-strong),inset -1px -1px 0 var(--edge-weak),
+               inset 0 0 18px var(--inner),0 10px 30px var(--shadow)}
+  .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:radial-gradient(120% 60% at 20% 0%,var(--glow),transparent 55%)}
+  .mb{position:absolute;top:0;left:0;right:0;height:3.3cqw;max-height:30px;display:flex;align-items:center;color:var(--mb-text);
+      padding:0 1.6cqw;font-size:clamp(9px,1.25cqw,13.5px);gap:1.7cqw;text-shadow:0 0 6px rgba(0,0,0,.18)}
+  .mb .logo{width:1.5cqw;height:1.5cqw;max-width:15px;max-height:15px}
+  .mb b{font-weight:700}
+  .mb .r{margin-left:auto;display:flex;gap:1.5cqw;align-items:center}
+  .mb svg{height:1.4cqw;max-height:14px;width:auto;fill:#fff;display:block}
+  .ccbtn{padding:.25cqw .7cqw;border-radius:.8cqw;background:rgba(255,255,255,.32)}
+  .cc{position:absolute;top:4.1cqw;right:1.2cqw;width:23.5cqw;display:grid;grid-template-columns:1fr 1fr;gap:1cqw;font-size:clamp(8px,1.05cqw,12px);text-shadow:var(--text-shadow)}
+  .tile{border-radius:2.6cqw;padding:1cqw}
+  .row{display:flex;align-items:center;gap:.8cqw}
+  .ic{flex:none;width:3.1cqw;height:3.1cqw;border-radius:50%;background:var(--ic-on-bg);display:flex;align-items:center;justify-content:center}
+  .ic svg{width:55%;height:55%;fill:var(--ic-on-fg)}
+  .ic .bt{stroke:var(--ic-on-fg);fill:none}
+  .ic.off{background:var(--ic-off-bg)} .ic.off svg{fill:var(--ic-off-fg)}
+  .t1{font-weight:600}.t2{opacity:.72;font-size:.92em}
+  .circ{border-radius:50%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:0;width:5.2cqw;justify-self:center}
+  .circ svg{width:40%;fill:var(--circ-fg)} .circ svg .st{stroke:var(--circ-fg)}
+  .circ.on{background:var(--circ-on-bg)} .circ.on svg{fill:var(--circ-on-fg)} .circ.on svg .st{stroke:var(--circ-on-fg)}
+  .sl{height:2.2cqw;border-radius:1.1cqw;background:var(--track);position:relative;margin-top:.7cqw;overflow:hidden}
+  .sl i{position:absolute;left:0;top:0;bottom:0;background:var(--fill);border-radius:1.1cqw}
+  .span2{grid-column:span 2}
+  .np{grid-row:span 2;display:flex;flex-direction:column;justify-content:space-between}
+  .art{width:4.4cqw;height:4.4cqw;border-radius:1cqw;background:linear-gradient(135deg,#ff7a59,#c2378c 60%,#5b2bd6)}
+  .ctl{display:flex;justify-content:space-around;opacity:.9}
+  .ctl svg{width:1.8cqw;fill:var(--text)}
+  .dockwrap{position:absolute;left:0;right:0;bottom:.8cqw;display:flex;justify-content:center;align-items:flex-end}
+  .dock{display:flex;align-items:flex-end;gap:.55cqw;padding:.65cqw .75cqw;border-radius:2.1cqw}
+  .app{width:4.6cqw;height:4.6cqw;border-radius:1.15cqw;position:relative}
+  .app.run::after{content:"";position:absolute;bottom:-.55cqw;left:50%;width:.42cqw;height:.42cqw;margin-left:-.21cqw;border-radius:50%;background:var(--text);opacity:.9}
+  .sep{width:1px;align-self:stretch;margin:.4cqw .25cqw;background:var(--sep)}
+  .ctx{position:absolute;bottom:8.5cqw;left:36%;width:15cqw;border-radius:1.4cqw;padding:.5cqw;font-size:clamp(8px,1.05cqw,12px);text-shadow:var(--text-shadow)}
+  .ctx div{padding:.45cqw .8cqw;border-radius:.7cqw}
+  .ctx div.sel{background:#2f6bff;color:#fff;text-shadow:none}
+  .ctx hr{border:0;border-top:1px solid var(--hr);margin:.4cqw .6cqw}
+  .ctx .h{opacity:.6;font-size:.9em}
+
+  /* ---------- seçim düğmeleri ---------- */
+  .ctrls{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+  .grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .grp span{font-size:.8rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+  .ctrls button{font:inherit;font-size:.92rem;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--page-fg);cursor:pointer}
+  .ctrls button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .ctrls button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .notes div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--chip);min-width:0}
+  .notes b{display:block;margin-bottom:4px}
+  .notes p{font-size:.9rem}
+  @media (prefers-reduced-motion: reduce){.stage *,.wall{transition:none}}
+</style>
+
+<main>
+  <h1>Koyu mod nasıl görünecek</h1>
+  <p>Aynı sahne, üç tema seçeneğiyle. Aşağıdan temayı ve duvar kağıdını değiştir. Menü çubuğu yazısı temadan değil duvar kağıdından renk alır, o yüzden üç modda da beyaz.</p>
+
+  <div class="stage" id="stage" data-mode="dark" data-wall="night">
+    <svg class="wall" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#2417c4"/><stop offset=".38" stop-color="#2c3fe0"/><stop offset=".7" stop-color="#5f83ef"/><stop offset="1" stop-color="#c9d4f6"/></linearGradient>
+        <filter id="bl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+      </defs>
+      <rect width="1600" height="1000" fill="url(#bg)"/>
+      <ellipse cx="300" cy="180" rx="520" ry="260" fill="#6b3cf2" filter="url(#bl)" opacity=".85"/>
+      <ellipse cx="1350" cy="380" rx="420" ry="200" fill="#3b2ad6" filter="url(#bl)" opacity=".8"/>
+      <path d="M-50 560 C 300 470, 500 380, 760 470 S 1250 620, 1650 470 L1650 1000 L-50 1000Z" fill="#3e5fe6" filter="url(#bl)" opacity=".9"/>
+      <ellipse cx="1250" cy="900" rx="600" ry="230" fill="#e1e7fb" filter="url(#bl)" opacity=".95"/>
+      <ellipse cx="250" cy="930" rx="420" ry="160" fill="#b8c6f3" filter="url(#bl)" opacity=".8"/>
+    </svg>
+    <svg class="wall night" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="bgn" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#0b0a2e"/><stop offset=".45" stop-color="#16135a"/><stop offset=".8" stop-color="#2a2a7a"/><stop offset="1" stop-color="#4b3f8f"/></linearGradient>
+        <filter id="bln" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="80"/></filter>
+      </defs>
+      <rect width="1600" height="1000" fill="url(#bgn)"/>
+      <ellipse cx="320" cy="220" rx="520" ry="260" fill="#3a1f9e" filter="url(#bln)" opacity=".8"/>
+      <ellipse cx="1300" cy="420" rx="460" ry="220" fill="#1d2a8a" filter="url(#bln)" opacity=".8"/>
+      <ellipse cx="1100" cy="920" rx="620" ry="220" fill="#6a4fb0" filter="url(#bln)" opacity=".6"/>
+    </svg>
+
+    <div class="mb">
+      <svg class="logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="12" cy="12" r="3.2"/></svg>
+      <b>Gezgin</b><span>Dosya</span><span>Düzen</span><span>Görünüm</span><span>Git</span><span>Pencere</span><span>Yardım</span>
+      <div class="r">
+        <svg viewBox="0 0 24 18"><path d="M12 15.5a1.8 1.8 0 1 1 0 .01zM5.6 9.4a9 9 0 0 1 12.8 0l-1.6 1.6a6.8 6.8 0 0 0-9.6 0zM2 5.8a14 14 0 0 1 20 0l-1.6 1.6a11.7 11.7 0 0 0-16.8 0z"/></svg>
+        <svg viewBox="0 0 24 18"><path d="M3 6h4l5-4v14l-5-4H3zM15 5.5a5 5 0 0 1 0 7l-1-1a3.6 3.6 0 0 0 0-5zM17.6 3a8.6 8.6 0 0 1 0 12l-1-1a7.2 7.2 0 0 0 0-10z"/></svg>
+        <span class="ccbtn"><svg viewBox="0 0 24 18"><rect x="2" y="2" width="20" height="6" rx="3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17" cy="5" r="2"/><rect x="2" y="10" width="20" height="6" rx="3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="7" cy="13" r="2"/></svg></span>
+        <span>Per 12 Kas&nbsp;&nbsp;00:33</span>
+      </div>
+    </div>
+
+    <div class="cc">
+      <div class="tile glass row"><div class="ic"><svg viewBox="0 0 24 18"><path d="M12 15.5a1.8 1.8 0 1 1 0 .01zM5.6 9.4a9 9 0 0 1 12.8 0l-1.6 1.6a6.8 6.8 0 0 0-9.6 0zM2 5.8a14 14 0 0 1 20 0l-1.6 1.6a11.7 11.7 0 0 0-16.8 0z"/></svg></div><div><div class="t1">Wi‑Fi</div><div class="t2">EvAğı_5G</div></div></div>
+      <div class="tile glass np"><div class="row"><div class="art"></div><div><div class="t1">Şarkı adı</div><div class="t2">Sanatçı</div></div></div>
+        <div class="ctl"><svg viewBox="0 0 24 24"><path d="M11 6v12L3 12zM20 6v12l-8-6z"/></svg><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg viewBox="0 0 24 24"><path d="M13 6v12l8-6zM4 6v12l8-6z"/></svg></div></div>
+      <div class="tile glass row"><div class="ic"><svg viewBox="0 0 24 24"><path class="bt" d="M7 7l10 10-5 5V2l5 5L7 17" stroke-width="2.2"/></svg></div><div><div class="t1">Bluetooth</div><div class="t2">Açık</div></div></div>
+      <div class="tile glass row"><div class="ic off"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div><div><div class="t1">Uçak Modu</div><div class="t2">Kapalı</div></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1cqw">
+        <div class="glass circ on" title="Karanlık mod"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20zM12 4.5v15a7.5 7.5 0 0 1 0-15"/><circle class="st" cx="12" cy="12" r="9.5" fill="none" stroke-width="1.6"/></svg></div>
+        <div class="glass circ" title="Ekran görüntüsü"><svg viewBox="0 0 24 24"><path class="st" d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="3"/></svg></div>
+      </div>
+      <div class="tile glass row span2" style="border-radius:3cqw"><div class="ic off"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/></svg></div><div class="t1">Odak</div></div>
+      <div class="tile glass span2"><div class="t1">Ekran</div><div class="sl"><i style="width:78%"></i></div></div>
+      <div class="tile glass span2"><div class="t1">Ses</div><div class="sl"><i style="width:34%"></i></div></div>
+    </div>
+
+    <div class="ctx glass">
+      <div class="h">Açık pencereler</div>
+      <div class="sel">✓ GitHub — Chrome</div><div>YouTube — Chrome</div><hr>
+      <div>Dock'ta Tut</div><div>Dosya Konumunda Göster</div><hr><div>Çıkış</div>
+    </div>
+
+    <div class="dockwrap"><div class="dock glass">
+      <div class="app run" style="background:linear-gradient(90deg,#5ac8fa 50%,#1e6ff1 50%)"></div>
+      <div class="app run" style="background:radial-gradient(circle,#4285f4 22%,#fff 24%,#fff 30%,#ea4335 32%);"></div>
+      <div class="app run" style="background:linear-gradient(#7b86ff,#4b55e0)"></div>
+      <div class="app" style="background:linear-gradient(#1e3b6e,#0c1830)"></div>
+      <div class="app" style="background:linear-gradient(#3aa0ff,#1257d6)"></div>
+      <div class="app run" style="background:linear-gradient(#b8bcc6,#6c707b)"></div>
+      <div class="sep"></div>
+      <div class="app" style="background:linear-gradient(90deg,#9aa0ad,#e9ecf2,#8d93a0)"></div>
+    </div></div>
+  </div>
+
+  <div class="ctrls">
+    <div class="grp" role="group" aria-label="Tema"><span>Tema</span>
+      <button id="m-light" data-mode="light">Açık · onaylı taslak</button>
+      <button id="m-ldt" data-mode="light-dark-text">Açık · koyu yazı</button>
+      <button id="m-dark" data-mode="dark">Koyu</button>
+    </div>
+    <div class="grp" role="group" aria-label="Duvar kağıdı"><span>Duvar kağıdı</span>
+      <button id="w-day" data-wall="day">Gündüz</button>
+      <button id="w-night" data-wall="night">Gece</button>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div><b>Koyu</b><p>Füme cam: arka plan biraz karartılır ve doygunluğu azaltılır, kenar ışığı sönükleşir. Yazılar beyaz, açık düğmeler mavi daire içinde beyaz simge.</p></div>
+    <div><b>Açık · onaylı taslak</b><p>Daha önce onayladığın görünüm. Cam şeffaf, yazılar beyaz. Mavi duvar kağıdında çok iyi duruyor, çok açık bir duvar kağıdında yazı zor okunabilir.</p></div>
+    <div><b>Açık · koyu yazı</b><p>Cam daha beyaz ve buzlu, yazılar koyu gri. Her duvar kağıdında okunur. Tasarım belgesinde "açık modda koyu yazı" diye yazmıştım, bu o.</p></div>
+  </div>
+</main>
+
+<script>
+(function(){
+  const stage=document.getElementById('stage');
+  function sync(){
+    document.querySelectorAll('[data-mode]').forEach(b=>{ if(b.tagName==='BUTTON') b.setAttribute('aria-pressed', b.dataset.mode===stage.dataset.mode); });
+    document.querySelectorAll('[data-wall]').forEach(b=>{ if(b.tagName==='BUTTON') b.setAttribute('aria-pressed', b.dataset.wall===stage.dataset.wall); });
+  }
+  document.querySelectorAll('.ctrls button').forEach(b=>b.addEventListener('click',()=>{
+    if(b.dataset.mode) stage.dataset.mode=b.dataset.mode;
+    if(b.dataset.wall) stage.dataset.wall=b.dataset.wall;
+    sync();
+  }));
+  sync();
+})();
+</script>
