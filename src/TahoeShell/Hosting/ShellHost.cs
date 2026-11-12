@@ -20,6 +20,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     private const uint VK_Q = 0x51;
     private const nuint PBT_APMRESUMEAUTOMATIC = 0x12;
     private const uint SPI_SETLOGICALDPIOVERRIDE = 0x009F;
+    private const uint SPI_SETDESKWALLPAPER = 0x0014;
 
     private readonly HWND _messageWindow;
     private readonly uint _taskbarCreatedMsg;
@@ -38,6 +39,8 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public event Action? TaskbarRecreated;
     /// <summary>Ekran düzeni, çözünürlük ya da ölçek değişmiş olabilir.</summary>
     public event Action? DisplayChanged;
+    /// <summary>Duvar kağıdı (ya da slayt gösterisi resmi) değişti.</summary>
+    public event Action? WallpaperChanged;
     /// <summary>Oturum kapanıyor ya da çıkış istendi; görev çubuğu hemen geri yüklenmeli.</summary>
     public event Action? Exiting;
 
@@ -131,6 +134,10 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             case PInvoke.WM_SETTINGCHANGE when l.Value != 0
                 && Marshal.PtrToStringUni(l.Value) == "ImmersiveColorSet":
                 RefreshSystemSettings();
+                return 0;
+
+            case PInvoke.WM_SETTINGCHANGE when (uint)w.Value == SPI_SETDESKWALLPAPER:
+                WallpaperChanged?.Invoke();
                 return 0;
 
             case PInvoke.WM_SETTINGCHANGE when (uint)w.Value == SPI_SETLOGICALDPIOVERRIDE:

@@ -76,3 +76,14 @@ ABE_TOP
 ABN_POSCHANGED
 ABN_FULLSCREENAPP
 WM_USER
+// Duvar kağıdı
+IDesktopWallpaper
+DesktopWallpaper
+CoCreateInstance
+CoTaskMemFree
+IWICImagingFactory
+CLSID_WICImagingFactory
+IWICBitmapDecoder
+IWICBitmapFrameDecode
+IWICFormatConverter
+GUID_WICPixelFormat32bppBGRA
