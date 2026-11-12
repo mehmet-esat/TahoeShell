@@ -15,6 +15,8 @@ internal static class Program
     {
         if (args is ["--watchdog", var pidText] && int.TryParse(pidText, out int pid))
             return Watchdog(pid);
+        if (args is ["--spike1c", var spikeMode])
+            return Dev.Spike1c.Run(spikeMode, DataDir);
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);

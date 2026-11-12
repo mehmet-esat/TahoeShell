@@ -85,3 +85,29 @@ Ortam kararı (kullanıcı, 2026-11-12): Windows görev çubuğu Ayarlar'dan **a
 | Menüler arası geçiş | ← / → ve başlık üzerine gelme (`assets/menu-gecis.png`) |
 | Tam ekran | Ana monitörü kaplayan pencere → o çubuk gizlendi, alan bırakıldı (ust=0), ikinci monitör etkilenmedi; kapanınca geri geldi |
 | RAM (AOT, iki çubuk + bir menü açılıp kapandı, 30 sn boşta) | Ana **21,1 MB**, bekçi **3,4 MB**, CPU **%0**, AOT uyarısı 0 |
+
+## 1c spike — sistem API'leri (2026-11-12)
+
+Komut: `TahoeShell.exe --spike1c <winrt|audio|policyconfig|ddc|ddcset|focus|focusset>` (sonuç `%APPDATA%\TahoeShell\spike1c.txt`). Hem Debug hem AOT yayında çalıştırıldı; AOT/trim uyarısı **0**.
+
+| Konu | Sonuç |
+|---|---|
+| `Radio` erişimi | İzinli. İki radyo var: Wi‑Fi **kapalı**, Bluetooth **kapalı** (bilgisayar kabloyla bağlı). |
+| Wi‑Fi | `WiFiAdapter` erişimi izinli, 1 bağdaştırıcı; radyo kapalıyken tarama 0 ağ, bağlı profil yok. |
+| Şu an çalan (GSMTC) | Çalışıyor: Chrome oturumu, başlık/sanatçı, kapak var, durum Playing. |
+| Bluetooth eşleşmiş cihazlar | 0 klasik, 0 LE. `DeviceInformation.FindAllAsync(selector, additionalProperties)` CsWinRT'de `IIterable<string>` CCW'si oluşturamadığı için hata veriyor → ek özellik geçilmez; bağlantı durumu `BluetoothDevice/BluetoothLEDevice.ConnectionStatus` ile okunur. |
+| Core Audio + `[GeneratedComInterface]` | Çalışıyor (AOT dahil). Çıkışlar: Dijital Çıkış (ff 8), SAMSUNG (ff 9), Q27G42XNE (ff 9), **Hoparlör** (ff 1, varsayılan). `DeviceDesc` hepsinde benzersiz. |
+| `IPolicyConfig` | **Çalışıyor:** varsayılan Dijital Çıkış'a geçti ve geri alındı (kullanıcı izniyle). |
+| DDC/CI | Monitörlerden biri destekliyor (0–100, şimdi 35, okuma ~60 ms, yazma ~56 ms, yazma doğrulandı); diğeri `0xC0262582` (DDC/CI yok ya da kapalı). |
+| Odak | `FocusSessionManager.IsSupported = true`, okuma çalışıyor, ama `TryStartFocusSession` **"Feature com.microsoft.windows.focussessionmanager.1 is not available"** (Sınırlı Erişim Özelliği, kilit belirteci gerekir). WNF sessiz saat durumu bu yapıda yok (`0xC0000034`). |
+| BT ses bağlan/kopar | **Denenemedi** — eşleşmiş Bluetooth cihazı yok. |
+
+**Kararlar (plan Task 1 tablosu):**
+
+| Konu | Seçilen yol |
+|---|---|
+| Odak | **Yedek:** kutu durum göstermez, tıklayınca `ms-settings:notifications` açar. |
+| IPolicyConfig | Çıkış listesi tıklanınca ses o cihaza geçer. |
+| DDC/CI | Kaydırıcı yalnızca destekleyen monitörü sürer; hiçbiri desteklemezse satır gizli. |
+| BT ses bağlan/kopar | **Yedek:** satıra tıklayınca `ms-settings:bluetooth` açılır (KS oneshot denenemediği için körlemesine yazılmadı). |
+| Wi‑Fi tarama | Çalışıyor; radyo kapalıyken "Wi‑Fi kapalı", erişim reddinde konum izni satırı. |
