@@ -1,8 +1,10 @@
-using TahoeShell.Core.Panels;
+﻿using TahoeShell.Core.Panels;
 using TahoeShell.Hosting;
 using TahoeShell.MenuBar;
 using TahoeShell.Menus;
 using TahoeShell.Panels.Elements;
+using TahoeShell.Core.Audio;
+using TahoeShell.Services;
 
 namespace TahoeShell.Panels;
 
@@ -15,14 +17,16 @@ internal sealed class PanelController : IDisposable
 {
     private readonly ShellHost _host;
     private readonly MenuBarManager _bars;
+    private readonly SystemServices _services;
     private MenuBarWindow? _openBar;
     private PanelKind? _openKind;
     private PanelWindow? _open;
 
-    public PanelController(ShellHost host, MenuBarManager bars)
+    public PanelController(ShellHost host, MenuBarManager bars, SystemServices services)
     {
         _host = host;
         _bars = bars;
+        _services = services;
         bars.BarsRebuilding += CloseForRebuild;
         bars.BarsRebuilt += Subscribe;
         Subscribe();
@@ -36,6 +40,8 @@ internal sealed class PanelController : IDisposable
         {
             bar.ItemClicked -= OnItemClicked;
             bar.ItemClicked += OnItemClicked;
+            bar.ItemWheel -= OnItemWheel;
+            bar.ItemWheel += OnItemWheel;
         }
     }
 
@@ -66,6 +72,13 @@ internal sealed class PanelController : IDisposable
         Open(bar, next);
     }
 
+    /// <summary>Ses simgesinin üstünde tekerlek: ses düzeyi.</summary>
+    private void OnItemWheel(MenuBarWindow bar, string id, int delta)
+    {
+        if (id == "volume" && _services.Audio is { } audio)
+            audio.SetVolume(AudioRules.Wheel(audio.Volume, delta));
+    }
+
     private void Open(MenuBarWindow bar, PanelKind kind)
     {
         // Açık menü kapanır (odağı önceki pencereye verir); ön plan izleyicisi kendi pencerelerimizi saymaz.
@@ -77,6 +90,7 @@ internal sealed class PanelController : IDisposable
 
         PanelWindow window = kind switch
         {
+            PanelKind.Volume when _services.Audio is { } audio => PanelWindow.Open(_host, place, ctx => new SoundPanel(_host, audio, ctx)),
             _ => PanelWindow.Open(_host, place, ctx => SampleContent(ctx)),
         };
         if (window.IsClosed) return; // odak alamadı

@@ -6,7 +6,7 @@ using TahoeShell.Text;
 namespace TahoeShell.Panels.Elements;
 
 /// <summary>Dikey yığın: çocukları alt alta dizer, fare isabetini ilgili çocuğa yollar.</summary>
-internal sealed class PanelStack(ShellHost host) : PanelElement(host)
+internal class PanelStack(ShellHost host) : PanelElement(host)
 {
     private readonly List<PanelElement> _children = [];
 
