@@ -1,0 +1,186 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
+using TahoeShell.Core.Theming;
+using TahoeShell.Hosting;
+using TahoeShell.Interop;
+using Windows.UI.Composition;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Direct2D;
+using Windows.Win32.Graphics.Direct2D.Common;
+using Windows.Win32.Graphics.Imaging;
+using Windows.Win32.System.Com;
+using WinSize = Windows.Foundation.Size;
+
+namespace TahoeShell.MenuBar;
+
+/// <summary>
+/// SVG simge (taslak yolları, tek renk) ya da PNG/ICO görsel çizen Composition görseli.
+/// D2D'nin yerleşik SVG çizicisi kullanılır (Win2D gerekmez).
+/// </summary>
+internal sealed unsafe class IconVisual : IDisposable
+{
+    private readonly ShellHost _host;
+    private readonly Glyphs.Glyph? _glyph;
+    private readonly string? _imagePath;
+    private readonly Vector2 _sizeDip;
+    private readonly CompositionSurfaceBrush _brush;
+    private CompositionDrawingSurface? _surface;
+    private Rgba _color;
+    private float _scale = 1;
+
+    public SpriteVisual Visual { get; }
+    public Vector2 SizeDip => _sizeDip;
+
+    public IconVisual(ShellHost host, Glyphs.Glyph glyph, Rgba color)
+        : this(host, glyph, null, new Vector2(glyph.WidthDip, glyph.HeightDip), color) { }
+
+    public IconVisual(ShellHost host, string imagePath, Vector2 sizeDip)
+        : this(host, null, imagePath, sizeDip, default) { }
+
+    private IconVisual(ShellHost host, Glyphs.Glyph? glyph, string? imagePath, Vector2 sizeDip, Rgba color)
+    {
+        _host = host;
+        _glyph = glyph;
+        _imagePath = imagePath;
+        _sizeDip = sizeDip;
+        _color = color;
+        _brush = host.Compositor.CreateSurfaceBrush();
+        _brush.Stretch = CompositionStretch.None;
+        _brush.HorizontalAlignmentRatio = 0;
+        _brush.VerticalAlignmentRatio = 0;
+        Visual = host.Compositor.CreateSpriteVisual();
+        Visual.Brush = _brush;
+        host.Drawing.Graphics.RenderingDeviceReplaced += OnDeviceReplaced;
+        Redraw();
+    }
+
+    public Rgba Color { get => _color; set { if (_color != value) { _color = value; Redraw(); } } }
+    public float Scale { get => _scale; set { if (_scale != value) { _scale = value; Redraw(); } } }
+
+    /// <summary>Menü çubuğundaki metinlerle aynı hafif gölge.</summary>
+    public void EnableShadow()
+    {
+        var s = _host.Compositor.CreateDropShadow();
+        s.SourcePolicy = CompositionDropShadowSourcePolicy.InheritFromVisualContent;
+        s.BlurRadius = 6 * _scale;
+        s.Color = Windows.UI.Color.FromArgb(46, 0, 0, 0);
+        Visual.Shadow = s;
+    }
+
+    private void OnDeviceReplaced(CompositionGraphicsDevice sender, RenderingDeviceReplacedEventArgs args) => Redraw();
+
+    private void Redraw()
+    {
+        int pw = Math.Max(1, (int)MathF.Round(_sizeDip.X * _scale));
+        int ph = Math.Max(1, (int)MathF.Round(_sizeDip.Y * _scale));
+        Visual.Size = new Vector2(pw, ph);
+        if (_surface is null)
+        {
+            _surface = _host.Drawing.Graphics.CreateDrawingSurface(new WinSize(pw, ph),
+                Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                Windows.Graphics.DirectX.DirectXAlphaMode.Premultiplied);
+            _brush.Surface = _surface;
+        }
+        else
+        {
+            _surface.Resize(new Windows.Graphics.SizeInt32 { Width = pw, Height = ph });
+        }
+
+        try
+        {
+            // Çizim yüzeyi yalnızca ID2D1DeviceContext verir; SVG için ID2D1DeviceContext5'e QI yapılır.
+            var baseCtx = (ID2D1DeviceContext*)ComInterop.BeginDraw(_surface, ID2D1DeviceContext.IID_Guid, out int ox, out int oy);
+            ID2D1DeviceContext5* ctx = null;
+            try
+            {
+                Guid iid5 = ID2D1DeviceContext5.IID_Guid;
+                baseCtx->QueryInterface(&iid5, (void**)&ctx).ThrowOnFailure();
+                var clear = new D2D1_COLOR_F();
+                ctx->Clear(&clear);
+                var t = new D2D_MATRIX_3X2_F { Anonymous = new() { Anonymous1 = new() { m11 = 1, m22 = 1, dx = ox, dy = oy } } };
+                ctx->SetTransform(&t);
+                if (_glyph != null) DrawSvg(ctx, pw, ph);
+                else if (_imagePath != null) DrawImage(ctx, pw, ph);
+            }
+            finally
+            {
+                try { ComInterop.EndDraw(_surface); }
+                finally
+                {
+                    if (ctx != null) ctx->Release();
+                    baseCtx->Release();
+                }
+            }
+        }
+        catch (COMException e) when (DrawingDevice.IsDeviceLost(e.HResult))
+        {
+            _host.Drawing.HandleDeviceLost();
+        }
+    }
+
+    private void DrawSvg(ID2D1DeviceContext5* ctx, int pw, int ph)
+    {
+        string hex = $"#{_color.R:X2}{_color.G:X2}{_color.B:X2}";
+        string svg = _glyph!.Svg.Replace("{c}", hex);
+        if (_color.A < 255)
+            svg = svg.Replace("<svg ", $"<svg opacity=\"{(_color.A / 255f).ToString(System.Globalization.CultureInfo.InvariantCulture)}\" ");
+        byte[] bytes = Encoding.UTF8.GetBytes(svg);
+        IStream* stream = PInvoke.SHCreateMemStream(bytes);
+        if (stream == null) return;
+        try
+        {
+            ID2D1SvgDocument* doc;
+            ctx->CreateSvgDocument(stream, new D2D_SIZE_F { width = pw, height = ph }, &doc);
+            try { ctx->DrawSvgDocument(doc); }
+            finally { doc->Release(); }
+        }
+        finally { stream->Release(); }
+    }
+
+    private void DrawImage(ID2D1DeviceContext5* ctx, int pw, int ph)
+    {
+        IWICImagingFactory* factory = null;
+        IWICBitmapDecoder* decoder = null;
+        IWICBitmapFrameDecode* frame = null;
+        IWICFormatConverter* converter = null;
+        ID2D1Bitmap* bitmap = null;
+        try
+        {
+            Guid clsid = PInvoke.CLSID_WICImagingFactory;
+            Guid iid = IWICImagingFactory.IID_Guid;
+            PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&factory).ThrowOnFailure();
+            fixed (char* p = _imagePath)
+                decoder = factory->CreateDecoderFromFilename(p, null, GENERIC_ACCESS_RIGHTS.GENERIC_READ,
+                    WICDecodeOptions.WICDecodeMetadataCacheOnDemand);
+            decoder->GetFrame(0, &frame);
+            factory->CreateFormatConverter(&converter);
+            Guid pbgra = PInvoke.GUID_WICPixelFormat32bppPBGRA;
+            converter->Initialize((IWICBitmapSource*)frame, &pbgra, WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0,
+                WICBitmapPaletteType.WICBitmapPaletteTypeCustom);
+            ctx->CreateBitmapFromWicBitmap((IWICBitmapSource*)converter, (D2D1_BITMAP_PROPERTIES*)null, &bitmap);
+            var dest = new D2D_RECT_F { left = 0, top = 0, right = pw, bottom = ph };
+            ctx->DrawBitmap(bitmap, &dest, 1, D2D1_BITMAP_INTERPOLATION_MODE.D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, null);
+        }
+        catch (Exception e) when (e is COMException or FileNotFoundException or ArgumentException)
+        {
+            // Görsel okunamadı: boş kalır; çağıran varsayılan simgeye düşer.
+        }
+        finally
+        {
+            if (bitmap != null) bitmap->Release();
+            if (converter != null) converter->Release();
+            if (frame != null) frame->Release();
+            if (decoder != null) decoder->Release();
+            if (factory != null) factory->Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        _host.Drawing.Graphics.RenderingDeviceReplaced -= OnDeviceReplaced;
+        _surface?.Dispose();
+        Visual.Dispose();
+    }
+}

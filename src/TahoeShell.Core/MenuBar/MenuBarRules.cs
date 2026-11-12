@@ -114,10 +114,13 @@ public static class AppName
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     /// <summary>Aktif uygulamanın menü çubuğunda görünen adı.</summary>
-    public static string Display(string exePath, string? fileDescription)
+    public static string Display(string exePath, string? fileDescription, string? windowTitle = null)
     {
         string file = Path.GetFileName(exePath);
         if (file.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return "Gezgin";
+        // Mağaza uygulamaları (Ayarlar, Hesap Makinesi…) ortak çerçeve sürecinde çalışır; adları pencere başlığıdır.
+        if (file.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
+            return string.IsNullOrWhiteSpace(windowTitle) ? "Uygulama" : windowTitle.Trim();
         if (!string.IsNullOrWhiteSpace(fileDescription)) return fileDescription.Trim();
 
         string name = Path.GetFileNameWithoutExtension(file);

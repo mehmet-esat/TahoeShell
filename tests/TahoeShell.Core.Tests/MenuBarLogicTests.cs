@@ -82,6 +82,17 @@ public class MenuBarLogicTests
     public void App_name(string path, string? desc, string expected) =>
         Assert.Equal(expected, AppName.Display(path, desc));
 
+    [Theory]
+    [InlineData("Ayarlar", "Ayarlar")]
+    [InlineData("", "Uygulama")]
+    [InlineData(null, "Uygulama")]
+    public void Uwp_frame_host_uses_window_title(string? title, string expected) =>
+        Assert.Equal(expected, AppName.Display(@"C:\Windows\System32\ApplicationFrameHost.exe", "Application Frame Host", title));
+
+    [Fact]
+    public void Window_title_is_ignored_for_normal_apps() =>
+        Assert.Equal("Google Chrome", AppName.Display(@"C:\x\chrome.exe", "Google Chrome", "GitHub — Chrome"));
+
     [Fact]
     public void Fullscreen_rule()
     {
