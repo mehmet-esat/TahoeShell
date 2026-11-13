@@ -101,3 +101,30 @@ public class SpotlightTests
         Assert.Contains(targets, t => t!.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(t));
     }
 }
+
+public class AppVisibilityTests
+{
+    private const string Win = @"C:\Windows";
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\cleanmgr.exe", "Windows Tools", true)]
+    [InlineData(@"C:\Windows\System32\charmap.exe", "", true)]
+    [InlineData(@"C:\Program Files (x86)\Windows Kits\10\x.exe", "Windows Kits/Debugging Tools", true)]
+    [InlineData(@"C:\Program Files\Arduino IDE\Arduino IDE.exe", "", false)]
+    [InlineData(@"C:\Users\me\AppData\Local\Programs\Blitz\Blitz.exe", "Blitz", false)]
+    [InlineData(null, "Accessibility", true)]
+    [InlineData(null, "", false)]
+    [InlineData(@"C:\WindowsApps\x.exe", "", false)] // "C:\Windows" önekine takılmamalı
+    public void Shortcut_noise(string? target, string folder, bool noise) =>
+        Assert.Equal(noise, AppVisibility.IsNoiseShortcut(target, folder, Win));
+
+    [Fact]
+    public void Package_noise()
+    {
+        Assert.False(AppVisibility.IsNoisePackage("windows.immersivecontrolpanel_cw5n1h2txyewy", systemSigned: true));
+        Assert.True(AppVisibility.IsNoisePackage("Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy", systemSigned: true));
+        Assert.True(AppVisibility.IsNoisePackage("Microsoft.Getstarted_8wekyb3d8bbwe", systemSigned: false));
+        Assert.False(AppVisibility.IsNoisePackage("Claude_pzs8sxrjxfjjc", systemSigned: false));
+        Assert.False(AppVisibility.IsNoisePackage("Microsoft.WindowsCalculator_8wekyb3d8bbwe", systemSigned: false));
+    }
+}

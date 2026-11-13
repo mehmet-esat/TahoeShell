@@ -295,13 +295,15 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         }
         var suggestions = _apps.Apps.Where(a => _apps.LaunchCount(a) > 0)
             .OrderByDescending(a => _apps.LaunchCount(a)).Take(5).ToList();
+        // Sistem araçları ızgarada yok (aramada var); daha önce açılanlar her zaman görünür.
+        var visible = _apps.Apps.Where(a => !a.Noise || _apps.LaunchCount(a) > 0).ToList();
         if (suggestions.Count > 0)
         {
             Header("Öneriler");
             Grid(suggestions);
         }
         Header("Tüm Uygulamalar");
-        Grid(_apps.Apps);
+        Grid(visible);
     }
 
     private void Grid(IReadOnlyList<AppEntry> apps)

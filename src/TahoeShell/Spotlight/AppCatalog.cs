@@ -8,8 +8,11 @@ using TahoeShell.Hosting;
 namespace TahoeShell.Spotlight;
 
 /// <summary>Spotlight ve Uygulamalar görünümünde gösterilen bir uygulama.</summary>
-internal sealed class AppEntry(string key, string name, string? lnk, string? exe, string? aumid, byte[]? logo)
+internal sealed class AppEntry(string key, string name, string? lnk, string? exe, string? aumid, byte[]? logo, bool noise = false)
 {
+    /// <summary>Sistem/geliştirici aracı: Uygulamalar ızgarasında gösterilmez (aramada bulunur).</summary>
+    public bool Noise { get; } = noise;
+
     /// <summary>Kullanım sayacı anahtarı: exe adı, yoksa AUMID, yoksa kısayol adı.</summary>
     public string Key { get; } = key;
     public string Name { get; } = name;
@@ -58,7 +61,7 @@ internal sealed partial class AppCatalog : IDisposable
                 catch (Exception e) { _host.LogError(e); }
                 var unique = list
                     .GroupBy(a => SearchRules.Fold(a.Name))
-                    .Select(g => g.OrderByDescending(a => a.ExePath != null).ThenByDescending(a => a.Aumid != null).First())
+                    .Select(g => g.OrderBy(a => a.Noise).ThenByDescending(a => a.ExePath != null).ThenByDescending(a => a.Aumid != null).First())
                     .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
                     .ToList();
                 _host.Post(() =>
@@ -76,6 +79,7 @@ internal sealed partial class AppCatalog : IDisposable
     private static List<AppEntry> ScanShortcuts()
     {
         var result = new List<AppEntry>();
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (var root in new[]
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "Programs"),
@@ -96,7 +100,10 @@ internal sealed partial class AppCatalog : IDisposable
                 // Yardımcı araçlar (ör. "… Uninstaller") ve belge kısayolları elenir: hedef exe değilse ve klasörse atla.
                 if (target != null && exe is null && Directory.Exists(target)) continue;
                 string key = exe != null ? Path.GetFileName(exe).ToLowerInvariant() : "lnk:" + folded;
-                result.Add(new AppEntry(key, name, lnk, exe, null, null));
+                string relFolder = Path.GetRelativePath(root, Path.GetDirectoryName(lnk) ?? root);
+                if (relFolder == ".") relFolder = "";
+                bool noise = AppVisibility.IsNoiseShortcut(target, relFolder, windowsDir);
+                result.Add(new AppEntry(key, name, lnk, exe, null, null, noise));
             }
         }
         return result;
@@ -111,6 +118,8 @@ internal sealed partial class AppCatalog : IDisposable
             try
             {
                 if (pkg.IsFramework || pkg.IsResourcePackage || pkg.IsStub) continue;
+                bool noise = AppVisibility.IsNoisePackage(pkg.Id.FamilyName,
+                    pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System);
                 foreach (var entry in await pkg.GetAppListEntriesAsync())
                 {
                     string name = entry.DisplayInfo.DisplayName;
@@ -128,7 +137,7 @@ internal sealed partial class AppCatalog : IDisposable
                         logo = await TrimAsync(logo);
                     }
                     catch (Exception) { } // logosuz uygulama da listelenir
-                    result.Add(new AppEntry("aumid:" + aumid.ToLowerInvariant(), name, null, null, aumid, logo));
+                    result.Add(new AppEntry("aumid:" + aumid.ToLowerInvariant(), name, null, null, aumid, logo, noise));
                 }
             }
             catch (Exception) { } // bozuk/erişilemeyen paket
