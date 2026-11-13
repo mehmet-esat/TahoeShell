@@ -8,9 +8,10 @@ internal static class Glyphs
 {
     public sealed record Glyph(string Svg, float WidthDip, float HeightDip);
 
+    /// <summary>Apple simgesi (kullanıcı isteği, 2026-11-13; önceki daire logo yerine).</summary>
     public static readonly Glyph Logo = new(
-        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="{c}" stroke-width="2.4"/><circle cx="12" cy="12" r="3.2" fill="{c}"/></svg>""",
-        15, 15);
+        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="{c}" d="M16.6 12.7c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2-1.1 2.8-2.3.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.5-.9-2.5-3.8zM14.4 5.9c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>""",
+        16, 16);
 
     public static readonly Glyph WiFi = new(
         """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18"><path fill="{c}" d="M12 15.5a1.8 1.8 0 1 1 0 .01zM5.6 9.4a9 9 0 0 1 12.8 0l-1.6 1.6a6.8 6.8 0 0 0-9.6 0zM2 5.8a14 14 0 0 1 20 0l-1.6 1.6a11.7 11.7 0 0 0-16.8 0z"/></svg>""",
