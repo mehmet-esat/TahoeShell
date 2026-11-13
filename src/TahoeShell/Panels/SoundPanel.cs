@@ -1,3 +1,5 @@
+using TahoeShell.Core.Panels;
+using TahoeShell.ControlCenter.Tiles;
 using TahoeShell.Core.Audio;
 using TahoeShell.Hosting;
 using TahoeShell.MenuBar;
@@ -8,7 +10,7 @@ namespace TahoeShell.Panels;
 
 /// <summary>
 /// Ses paneli (taslak #p-vol) ve denetim merkezindeki ses çıkışı ayrıntısı (#d-out): ses kaydırıcısı,
-/// "Çıkış" altında cihazlar (varsayılan mavi + onay), "Ses Ayarları…". Panel açıkken servis değişiklikleri
+/// "Çıkış" altında cihazlar (varsayılan beyaz daire + mavi simge, Tahoe'daki gibi onay işareti yok), "Ses Ayarları…". Panel açıkken servis değişiklikleri
 /// yerinde uygulanır; cihaz listesi değişirse satırlar yeniden kurulur.
 /// </summary>
 internal sealed class SoundPanel : PanelStack
@@ -16,7 +18,7 @@ internal sealed class SoundPanel : PanelStack
     private readonly AudioService _audio;
     private readonly PanelContext _ctx;
     private readonly bool _asDetail;
-    private SliderRow _slider = null!;
+    private ThinSlider _slider = null!;
     private readonly List<(AudioDevice Device, ListRow Row)> _rows = [];
 
     /// <param name="asDetail">true: başlık yok (denetim merkezi kendi geri başlığını koyar).</param>
@@ -36,14 +38,16 @@ internal sealed class SoundPanel : PanelStack
         _ => Glyphs.Speaker,
     };
 
-    private Glyphs.Glyph VolumeGlyph => _audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume;
+    private Glyphs.Glyph VolumeGlyph => _audio.Muted ? Glyphs.SpeakerOff : Glyphs.SpeakerLow;
 
     private void Build()
     {
         Clear();
         _rows.Clear();
         if (!_asDetail) Add(new SwitchHeader(Host, "Ses"));
-        _slider = new SliderRow(Host, VolumeGlyph, _audio.Volume, v => _audio.SetVolume(v));
+        // Denetim merkezindeki ince kaydırıcı (Tahoe): solda küçük, sağda büyük hoparlör.
+        _slider = new ThinSlider(Host, VolumeGlyph, Glyphs.Volume, _audio.Volume, v => _audio.SetVolume(v))
+            { InsetX = PanelMetrics.RowPadX, MarginY = 6 };
         Add(_slider);
         Add(new SeparatorLine(Host));
         Add(new SectionLabel(Host, "Çıkış"));
@@ -77,7 +81,6 @@ internal sealed class SoundPanel : PanelStack
         {
             bool isDefault = device.Id == _audio.DefaultId;
             row.IconOn = isDefault;
-            row.Trailing = isDefault ? RowTrailing.Check : RowTrailing.None;
         }
     }
 

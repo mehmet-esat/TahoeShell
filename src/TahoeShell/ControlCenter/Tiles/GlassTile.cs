@@ -364,17 +364,23 @@ internal sealed class ThinSlider : PanelElement
     /// <summary>Soldaki simge (sessizken üstü çizili hoparlör).</summary>
     public Glyphs.Glyph Glyph { set => _left.Glyph = value; }
 
-    private float TrackX => _left.SizeDip.X + IconGap;
-    private float TrackW => MathF.Max(1, WidthDip - TrackX - IconGap - _right.SizeDip.X);
+    /// <summary>Yatay kenar boşluğu (menü çubuğu panelinde satırlarla hizalı); denetim merkezi kutusunda 0.</summary>
+    public float InsetX { get; init; }
+
+    /// <summary>Üst ve alt boşluk (panel satırları arasında).</summary>
+    public float MarginY { get; init; }
+
+    private float TrackX => InsetX + _left.SizeDip.X + IconGap;
+    private float TrackW => MathF.Max(1, WidthDip - TrackX - IconGap - _right.SizeDip.X - InsetX);
 
     protected override void OnLayout()
     {
-        HeightDip = Height;
-        float t = PanelMetrics.ThinTrack, cy = Height / 2;
+        HeightDip = Height + 2 * MarginY;
+        float t = PanelMetrics.ThinTrack, cy = MarginY + Height / 2;
         _track.Set(new Vector2(Px(TrackX), Px(cy - t / 2)), new Vector2(Px(TrackW), Px(t)), Px(t / 2));
         _left.Scale = _right.Scale = Scale;
-        _left.Visual.Offset = PxOffset(0, cy - _left.SizeDip.Y / 2);
-        _right.Visual.Offset = PxOffset(WidthDip - _right.SizeDip.X, cy - _right.SizeDip.Y / 2);
+        _left.Visual.Offset = PxOffset(InsetX, cy - _left.SizeDip.Y / 2);
+        _right.Visual.Offset = PxOffset(WidthDip - InsetX - _right.SizeDip.X, cy - _right.SizeDip.Y / 2);
         LayoutFill();
     }
 
@@ -383,7 +389,7 @@ internal sealed class ThinSlider : PanelElement
         if (WidthDip <= 0) return;
         float t = PanelMetrics.ThinTrack;
         float w = MathF.Max(t, _value * TrackW);
-        _fill.Set(new Vector2(Px(TrackX), Px(Height / 2 - t / 2)), new Vector2(Px(w), Px(t)), Px(t / 2));
+        _fill.Set(new Vector2(Px(TrackX), Px(MarginY + Height / 2 - t / 2)), new Vector2(Px(w), Px(t)), Px(t / 2));
     }
 
     public override void Recolor()
@@ -394,7 +400,7 @@ internal sealed class ThinSlider : PanelElement
     }
 
     public override PanelElement? HitTest(Vector2 local) =>
-        local.X >= TrackX - 8 && local.X < TrackX + TrackW + 8 && local.Y >= 0 && local.Y < Height ? this : null;
+        local.X >= TrackX - 8 && local.X < TrackX + TrackW + 8 && local.Y >= 0 && local.Y < HeightDip ? this : null;
 
     private void SetFromPointer(Vector2 local)
     {

@@ -1,4 +1,5 @@
-﻿using TahoeShell.Core.Panels;
+﻿using TahoeShell.ControlCenter.Tiles;
+using TahoeShell.Core.Panels;
 using TahoeShell.Hosting;
 using TahoeShell.MenuBar;
 using TahoeShell.Menus;
@@ -137,7 +138,7 @@ internal sealed class PanelController : IDisposable
         stack.Add(home);
         stack.Add(new SectionLabel(_host, "Diğer ağlar"));
         stack.Add(new ListRow(_host, Glyphs.WiFi, "Çok uzun bir kablosuz ağ adı ki satıra sığmasın diye", trailing: RowTrailing.Lock, onClick: () => { }));
-        stack.Add(new SliderRow(_host, Glyphs.Volume, 0.34f, _ => { }));
+        stack.Add(new ThinSlider(_host, Glyphs.SpeakerLow, Glyphs.Volume, 0.34f, _ => { }) { InsetX = PanelMetrics.RowPadX, MarginY = 6 });
         stack.Add(new SeparatorLine(_host));
         stack.Add(new ListRow(_host, null, "Ağ Ayarları…", onClick: () => ctx.OpenUri("ms-settings:network")));
         return stack;

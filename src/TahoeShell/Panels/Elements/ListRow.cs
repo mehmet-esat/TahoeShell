@@ -182,8 +182,9 @@ internal sealed class ListRow : PanelElement
         _hover.Color = Colors.Hover;
         if (_iconBg != null && _icon != null)
         {
-            _iconBg.Color = _iconOn ? Colors.IconOnBg : Colors.IconOffBg;
-            _icon.Color = _iconOn ? Colors.IconOnFg : Colors.IconOffFg;
+            // Denetim merkeziyle aynı Tahoe dili: açık durum beyaz daire + mavi simge.
+            _iconBg.Color = _iconOn ? Colors.TileOnBg : Colors.IconOffBg;
+            _icon.Color = _iconOn ? Colors.TileOnFg : Colors.IconOffFg;
         }
         _title.Color = _dim ? WithAlpha(text, 166) : text;
         if (_subtitle != null) _subtitle.Color = WithAlpha(text, PanelMetrics.SubAlpha);
