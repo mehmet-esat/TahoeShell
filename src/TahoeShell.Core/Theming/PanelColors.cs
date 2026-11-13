@@ -16,7 +16,9 @@ public sealed record PanelColors(
     Rgba IconOnFg,
     Rgba SliderIcon,
     Rgba TileOnBg,
-    Rgba TileOnFg)
+    Rgba TileOnFg,
+    Rgba TileTrack,
+    Rgba TileButtonBg)
 {
     private static readonly Rgba Blue = new(0x2f, 0x6b, 0xff, 255);
     private static readonly Rgba White = new(255, 255, 255, 255);
@@ -33,7 +35,9 @@ public sealed record PanelColors(
         IconOnFg: White,
         SliderIcon: SliderGlyph,
         TileOnBg: White,
-        TileOnFg: Blue);
+        TileOnFg: Blue,
+        TileTrack: new(255, 255, 255, 77),    // .30 — Tahoe kaydırıcısının boş kısmı açık
+        TileButtonBg: new(255, 255, 255, 64)); // .25
 
     public static PanelColors Light { get; } = new(
         Track: new(0, 0, 0, 26),            // .10
@@ -46,7 +50,9 @@ public sealed record PanelColors(
         IconOnFg: White,
         SliderIcon: SliderGlyph,
         TileOnBg: White,
-        TileOnFg: Blue);
+        TileOnFg: Blue,
+        TileTrack: new(0, 0, 0, 31),          // .12
+        TileButtonBg: new(0, 0, 0, 26));      // .10
 
     public static PanelColors For(ThemeMode mode) => mode == ThemeMode.Dark ? Dark : Light;
 }

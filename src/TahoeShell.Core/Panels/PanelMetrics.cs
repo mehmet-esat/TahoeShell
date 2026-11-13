@@ -11,7 +11,7 @@ public static class PanelMetrics
     public const float PopoverWidth = 310, PopoverRadius = 27, PopoverPad = 10;
     public const float CcWidth = 310, CcGap = 13, TileHeight = 68, TilePad = 15, TileRadius = 34, TileTextGap = 8;
     public const float TileIcon = 37, RowIcon = 28, Circle = 68, Art = 45, ArtRadius = 9;
-    public const float SliderTileHeight = 68, ThinTrack = 8, ThinIconSmall = 11, ThinIconLarge = 14, OutputButton = 25;
+    public const float SliderTileHeight = 68, ThinTrack = 9, ThinIconSmall = 12, ThinIconLarge = 15, OutputButton = 26;
     public const float RowHeight = 36, RowHeight2 = 42, RowRadius = 10, RowPadX = 9, RowGap = 10;
     public const float HeaderHeight = 30, SectionHeight = 22, SeparatorHeight = 9;
     public const float SwitchW = 42, SwitchH = 24, Knob = 19;

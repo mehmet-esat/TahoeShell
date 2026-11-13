@@ -253,7 +253,7 @@ internal sealed class SliderTile : GlassTile
 
     public ThinSlider Slider { get; }
 
-    private static float Pad => PanelMetrics.TilePad + 2;
+    private static float Pad => PanelMetrics.TilePad + 4;
     private static float SliderX => Pad;
     private static float SliderY => SliderCenter - ThinSlider.Height / 2;
     private float OutputX => WidthDip - PanelMetrics.TilePad - PanelMetrics.OutputButton;
@@ -280,7 +280,7 @@ internal sealed class SliderTile : GlassTile
     public override void Recolor()
     {
         _title.Color = Style.Text;
-        if (_outputBg != null) _outputBg.Color = _outputPressed ? WithAlpha(Colors.IconOffBg, 140) : Colors.IconOffBg;
+        if (_outputBg != null) _outputBg.Color = _outputPressed ? WithAlpha(Colors.TileButtonBg, 140) : Colors.TileButtonBg;
         if (_outputIcon != null) _outputIcon.Color = Colors.IconOffFg;
         Slider.Recolor();
     }
@@ -325,7 +325,7 @@ internal sealed class SliderTile : GlassTile
 internal sealed class ThinSlider : PanelElement
 {
     public const float Height = 24;
-    private const float IconGap = 7;
+    private const float IconGap = 9;
 
     private readonly RoundRect _track, _fill;
     private readonly IconVisual _left, _right;
@@ -388,7 +388,7 @@ internal sealed class ThinSlider : PanelElement
 
     public override void Recolor()
     {
-        _track.Color = Colors.Track;
+        _track.Color = Colors.TileTrack;
         _fill.Color = Colors.Fill;
         _left.Color = _right.Color = Style.Text;
     }

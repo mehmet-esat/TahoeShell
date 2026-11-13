@@ -55,4 +55,13 @@ public class PanelRulesTests
         // Menü çubuğu panelleri (bağlı ağ, varsayılan cihaz, anahtar) taslaktaki mavide kalır.
         Assert.Equal(new Rgba(0x2f, 0x6b, 0xff, 255), c.IconOnBg);
     }
+
+    [Fact]
+    public void Control_center_slider_track_is_light_translucent_in_dark_theme_like_tahoe()
+    {
+        var c = PanelColors.For(ThemeMode.Dark);
+        Assert.Equal(new Rgba(255, 255, 255, 77), c.TileTrack);   // ~%30, orijinalde boş kısım açık
+        Assert.Equal(new Rgba(255, 255, 255, 64), c.TileButtonBg); // ses çıkışı düğmesi ~%25
+        Assert.Equal(new Rgba(255, 255, 255, 36), c.Track);        // menü çubuğu panelleri taslakta kalır
+    }
 }
