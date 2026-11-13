@@ -7,6 +7,9 @@ public static class DockMetrics
     public const float MaxScale = 1.75f, RangeIcons = 3, Dot = 4, DotGap = 5, LabelGap = 8;
     public const float SquircleRadiusRatio = 0.23f, SquircleIconRatio = 0.7f;
 
+    /// <summary>Kutusuz Windows ikonu yuvanın bu oranında (macOS ikonlarındaki kenar boşluğu; tam boyut çok büyük duruyordu).</summary>
+    public const float BareIconRatio = 0.78f;
+
     /// <summary>Büyüme etki yarıçapı (DIP).</summary>
     public const float Range = RangeIcons * (Icon + Gap);
 

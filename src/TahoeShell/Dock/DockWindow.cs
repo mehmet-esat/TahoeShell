@@ -174,7 +174,9 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             it.Squircle.Shapes.Add(shape);
             it.Holder.Children.InsertAtTop(it.Squircle);
         }
-        float iconDip = e.Squircle ? MaxIcon * DockMetrics.SquircleIconRatio : MaxIcon;
+        float iconDip = e.Squircle ? MaxIcon * DockMetrics.SquircleIconRatio
+            : e.Icon.File is null ? MaxIcon * DockMetrics.BareIconRatio // Windows ikonu: kenar boşluğu yok, küçült
+            : MaxIcon;
         if (e.Icon.File is { } f) it.Icon = new IconVisual(Host, f, new Vector2(iconDip));
         else if (e.Icon.HIcon != 0) it.Icon = new IconVisual(Host, e.Icon.HIcon, new Vector2(iconDip));
         if (it.Icon != null)
