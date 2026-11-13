@@ -127,9 +127,9 @@ internal sealed class Tile : GlassTile
 
     public override void Recolor()
     {
-        var bg = _on ? Colors.IconOnBg : Colors.IconOffBg;
+        var bg = _on ? Colors.TileOnBg : Colors.IconOffBg;
         _iconBg.Color = _dim ? WithAlpha(bg, 140) : bg;
-        _icon.Color = _on ? Colors.IconOnFg : Colors.IconOffFg;
+        _icon.Color = _on ? Colors.TileOnFg : Colors.IconOffFg;
         _title.Color = Style.Text;
         if (_sub != null) _sub.Color = WithAlpha(Style.Text, PanelMetrics.TileSubAlpha);
         if (_chevron != null) _chevron.Color = WithAlpha(Style.Text, 140);
@@ -198,8 +198,8 @@ internal sealed class CircleTile : GlassTile
     public override void Recolor()
     {
         _fill.Visual.IsVisible = _on;
-        _fill.Color = Colors.IconOnBg;
-        _icon.Color = _on ? Colors.IconOnFg : Style.Text;
+        _fill.Color = Colors.TileOnBg;
+        _icon.Color = _on ? Colors.TileOnFg : Style.Text;
     }
 
     public override PanelElement? HitTest(Vector2 local) =>

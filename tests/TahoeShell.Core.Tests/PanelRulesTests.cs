@@ -43,4 +43,16 @@ public class PanelRulesTests
         Assert.Equal(new Rgba(255, 255, 255, 36), PanelColors.For(ThemeMode.Dark).Track);
         Assert.Equal(new Rgba(0, 0, 0, 26), PanelColors.For(ThemeMode.Light).Track);
     }
+
+    [Theory]
+    [InlineData(ThemeMode.Dark)]
+    [InlineData(ThemeMode.Light)]
+    public void Control_center_on_state_is_white_circle_with_blue_glyph_like_tahoe(ThemeMode mode)
+    {
+        var c = PanelColors.For(mode);
+        Assert.Equal(new Rgba(255, 255, 255, 255), c.TileOnBg);
+        Assert.Equal(new Rgba(0x2f, 0x6b, 0xff, 255), c.TileOnFg);
+        // Menü çubuğu panelleri (bağlı ağ, varsayılan cihaz, anahtar) taslaktaki mavide kalır.
+        Assert.Equal(new Rgba(0x2f, 0x6b, 0xff, 255), c.IconOnBg);
+    }
 }
