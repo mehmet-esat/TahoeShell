@@ -77,9 +77,9 @@ internal sealed class ControlCenterMain : PanelElement
     private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new();
 
     private readonly Tile _network, _bluetooth, _airplane, _focus;
-    private readonly GlassTile _nowPlaying;
+    private readonly NowPlayingTile _nowPlaying;
     private readonly CircleTile _dark, _screenshot;
-    private readonly SliderTile? _volume;
+    private readonly SliderTile? _volume, _brightness;
 
     public ControlCenterMain(ShellHost host, SystemServices services, ControlCenterWindow window) : base(host)
     {
@@ -87,7 +87,8 @@ internal sealed class ControlCenterMain : PanelElement
         _window = window;
 
         _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network), chevron: true);
-        _nowPlaying = new EmptyTile(host);
+        services.Media.Activate();
+        _nowPlaying = new NowPlayingTile(host, services.Media);
         _bluetooth = new Tile(host, Glyphs.Bluetooth, "Bluetooth", "Kapalı", false, null, null);
         var airplane = services.Airplane;
         _airplane = new Tile(host, Glyphs.Airplane, "Uçak Modu", "Kapalı", false, ToggleAirplane, null);
@@ -107,8 +108,15 @@ internal sealed class ControlCenterMain : PanelElement
                 v => audio.SetVolume(v), () => window.ShowView(CcView.Output));
             audio.Changed += OnAudioChanged;
         }
+        if (services.Brightness is { } brightness)
+        {
+            // Ekran kutusu yalnızca DDC/CI destekleyen monitör varken görünür; açılışta parlaklık bir kez okunur.
+            _brightness = new SliderTile(host, "Ekran", Glyphs.Sun, brightness.Level, brightness.Set);
+            brightness.Changed += OnBrightnessChanged;
+            brightness.Refresh();
+        }
 
-        foreach (var e in new PanelElement?[] { _network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _volume })
+        foreach (var e in Elements)
             if (e != null) Visual.Children.InsertAtTop(e.Visual);
 
         if (services.Network is { } net) net.Changed += UpdateNetwork;
@@ -174,6 +182,17 @@ internal sealed class ControlCenterMain : PanelElement
         _volume.Slider.Glyph = audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume;
     }
 
+    private PanelElement?[] Elements => [_network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _brightness, _volume];
+
+    private bool _brightnessShown;
+
+    private void OnBrightnessChanged()
+    {
+        if (_services.Brightness is not { } b || _brightness is null) return;
+        _brightness.Slider.Value = b.Level;
+        if (b.Supported != _brightnessShown) _window.Context.Relayout();
+    }
+
     private bool _disposed;
 
     private async Task Run(Task work, Action then)
@@ -200,7 +219,7 @@ internal sealed class ControlCenterMain : PanelElement
         float th = 2 * PanelMetrics.TilePad + PanelMetrics.TileIcon;
 
         Place(_network, 0, 0, cw);
-        ((EmptyTile)_nowPlaying).FixedHeight = 2 * th + gap;
+        _nowPlaying.FixedHeight = 2 * th + gap;
         Place(_nowPlaying, cw + gap, 0, cw);
         Place(_bluetooth, 0, th + gap, cw);
 
@@ -213,6 +232,14 @@ internal sealed class ControlCenterMain : PanelElement
 
         Place(_focus, 0, y, w);
         y += th;
+        _brightnessShown = _brightness != null && _services.Brightness?.Supported == true;
+        if (_brightness != null) _brightness.Visual.IsVisible = _brightnessShown;
+        if (_brightnessShown)
+        {
+            y += gap;
+            Place(_brightness!, 0, y, w);
+            y += _brightness!.HeightDip;
+        }
         if (_volume != null)
         {
             y += gap;
@@ -243,17 +270,10 @@ internal sealed class ControlCenterMain : PanelElement
         if (_services.Network is { } net) net.Changed -= UpdateNetwork;
         if (_services.Airplane is { } air) air.Changed -= UpdateAirplane;
         if (_services.Audio is { } audio) audio.Changed -= OnAudioChanged;
+        if (_services.Brightness is { } brightness) brightness.Changed -= OnBrightnessChanged;
+        _services.Media.Deactivate();
         Host.ThemeChanged -= UpdateDark;
-        foreach (var e in new PanelElement?[] { _network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _volume })
-            e?.Dispose();
+        foreach (var e in Elements) e?.Dispose();
         base.Dispose();
     }
-}
-
-/// <summary>Şu an çalan kutusunun yeri (Task 7'de gerçek içerik).</summary>
-internal sealed class EmptyTile(ShellHost host) : GlassTile(host, new Glass.GlassShape.RoundedRect(PanelMetrics.TileRadius))
-{
-    public float FixedHeight { get; set; } = 100;
-    protected override float MeasureHeight() => FixedHeight;
-    protected override void LayoutContent() { }
 }

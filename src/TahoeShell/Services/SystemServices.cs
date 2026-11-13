@@ -17,7 +17,20 @@ internal sealed class SystemServices : IDisposable
         this.host = host;
         try { Network = new NetworkService(host); }
         catch (Exception e) { host.LogError(e); }
+        // Parlaklık açılışta bir kez okunur: denetim merkezi ilk açılışta Ekran kutusuyla birlikte açılsın.
+        try
+        {
+            Brightness = new BrightnessService(host);
+            Brightness.Refresh();
+        }
+        catch (Exception e) { host.LogError(e); }
     }
+
+    public BrightnessService? Brightness { get; }
+
+    private MediaService? _media;
+
+    public MediaService Media => _media ??= new MediaService(host);
 
     public NetworkService? Network { get; }
 
@@ -54,6 +67,8 @@ internal sealed class SystemServices : IDisposable
 
     public void Dispose()
     {
+        _media?.Dispose();
+        Brightness?.Dispose();
         _airplane?.Dispose();
         _audio?.Dispose();
         Network?.Dispose();

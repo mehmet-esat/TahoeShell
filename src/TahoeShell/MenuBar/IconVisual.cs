@@ -199,7 +199,18 @@ internal sealed unsafe class IconVisual : IDisposable
                 WICBitmapPaletteType.WICBitmapPaletteTypeCustom);
             ctx->CreateBitmapFromWicBitmap((IWICBitmapSource*)converter, (D2D1_BITMAP_PROPERTIES*)null, &bitmap);
             var dest = new D2D_RECT_F { left = 0, top = 0, right = pw, bottom = ph };
-            ctx->DrawBitmap(bitmap, &dest, 1, D2D1_BITMAP_INTERPOLATION_MODE.D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, null);
+            // Bellekteki görsel (kapak) kutuyu doldurur, taşan kenarlar kırpılır; kapaklar çoğu zaman 16:9 küçük resim.
+            D2D_RECT_F src = default;
+            bool crop = false;
+            if (!_imageBytes.IsEmpty)
+            {
+                var bs = bitmap->GetSize();
+                float s = MathF.Max(pw / bs.width, ph / bs.height);
+                float sw = pw / s, sh = ph / s;
+                src = new D2D_RECT_F { left = (bs.width - sw) / 2, top = (bs.height - sh) / 2, right = (bs.width + sw) / 2, bottom = (bs.height + sh) / 2 };
+                crop = bs.width > 0 && bs.height > 0;
+            }
+            ctx->DrawBitmap(bitmap, &dest, 1, D2D1_BITMAP_INTERPOLATION_MODE.D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, crop ? &src : null);
         }
         catch (Exception e) when (!(e is COMException c && DrawingDevice.IsDeviceLost(c.HResult)))
         {
