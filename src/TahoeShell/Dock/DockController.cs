@@ -21,6 +21,12 @@ internal sealed unsafe partial class DockController : IDisposable
 {
     private const int PollMs = 150, TrashEveryTicks = 20;
 
+    /// <summary>
+    /// Windows ikonu beyaz squircle içinde mi (spec 7.6). Kullanıcı 2026-11-13'te kutusuz istedi: ikon tam boyutta, kutusuz.
+    /// Olmazsa sıradaki deneme temaya uyan cam kutu.
+    /// </summary>
+    private const bool SquircleWindowsIcons = false;
+
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetCursorPos(POINT* p);
     [LibraryImport("user32.dll")] private static partial nint MonitorFromPoint(POINT p, uint flags);
@@ -111,7 +117,7 @@ internal sealed unsafe partial class DockController : IDisposable
             string? path = PathFor(app.Id);
             string? iconFrom = KnownApps.For(app.Id)?.IconPath is { } ip && File.Exists(ip) ? ip : path ?? Group(app.Id)?.ExePath;
             var src = _icons.Resolve(app.Id, iconFrom);
-            entries.Add(new DockEntry(DockKind.App, app.Id, src, src.NeedsSquircle, app.Running, app.Pinned, Label(app.Id, path)));
+            entries.Add(new DockEntry(DockKind.App, app.Id, src, SquircleWindowsIcons && src.NeedsSquircle, app.Running, app.Pinned, Label(app.Id, path)));
         }
         entries.Add(new DockEntry(DockKind.Separator, "sep", default, false, false, false, ""));
         entries.Add(new DockEntry(DockKind.Trash, "trash", _icons.Trash(_trashFull), false, false, false, "Çöp Kutusu"));
