@@ -28,6 +28,22 @@ internal sealed class SystemServices : IDisposable
 
     public BrightnessService? Brightness { get; }
 
+    private BluetoothService? _bluetooth;
+    private bool _bluetoothFailed;
+
+    public BluetoothService? Bluetooth
+    {
+        get
+        {
+            if (_bluetooth is null && !_bluetoothFailed)
+            {
+                try { _bluetooth = new BluetoothService(host); }
+                catch (Exception e) { _bluetoothFailed = true; host.LogError(e); }
+            }
+            return _bluetooth;
+        }
+    }
+
     private MediaService? _media;
 
     public MediaService Media => _media ??= new MediaService(host);
@@ -67,6 +83,7 @@ internal sealed class SystemServices : IDisposable
 
     public void Dispose()
     {
+        _bluetooth?.Dispose();
         _media?.Dispose();
         Brightness?.Dispose();
         _airplane?.Dispose();

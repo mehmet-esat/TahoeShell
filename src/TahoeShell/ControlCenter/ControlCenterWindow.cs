@@ -56,6 +56,9 @@ internal sealed class ControlCenterWindow : PanelWindow
                 stack.Add(new SwitchHeader(Host, "Ağ", onBack: Back));
                 stack.Add(new NetworkPanel(Host, net, Context));
                 break;
+            case CcView.Bluetooth when _services.Bluetooth is { } bt:
+                // Bluetooth ayrıntısının başlığında radyo anahtarı da var; başlığı panel kendisi kurar.
+                return new GlassBox(Host, new BluetoothPanel(Host, bt, Context, Back));
             case CcView.Output when _services.Audio is { } audio:
                 stack.Add(new SwitchHeader(Host, "Ses", onBack: Back));
                 stack.Add(new SoundPanel(Host, audio, Context, asDetail: true));
@@ -74,7 +77,7 @@ internal sealed class ControlCenterMain : PanelElement
     private readonly SystemServices _services;
     private readonly ControlCenterWindow _window;
     private readonly List<(PanelElement Element, Vector2 Pos)> _placed = [];
-    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new();
+    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new(), _bluetoothGate = new();
 
     private readonly Tile _network, _bluetooth, _airplane, _focus;
     private readonly NowPlayingTile _nowPlaying;
@@ -89,7 +92,9 @@ internal sealed class ControlCenterMain : PanelElement
         _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network), chevron: true);
         services.Media.Activate();
         _nowPlaying = new NowPlayingTile(host, services.Media);
-        _bluetooth = new Tile(host, Glyphs.Bluetooth, "Bluetooth", "Kapalı", false, null, null);
+        // Okun yeri yok: dar sütunda "Bluetooth" kesiliyordu (taslakta da ok yok).
+        _bluetooth = new Tile(host, Glyphs.Bluetooth, "Bluetooth", "Kapalı", false, ToggleBluetooth,
+            () => window.ShowView(CcView.Bluetooth));
         var airplane = services.Airplane;
         _airplane = new Tile(host, Glyphs.Airplane, "Uçak Modu", "Kapalı", false, ToggleAirplane, null);
         _dark = new CircleTile(host, Glyphs.DarkMode, host.Theme == Core.Theming.ThemeMode.Dark,
@@ -121,6 +126,8 @@ internal sealed class ControlCenterMain : PanelElement
 
         if (services.Network is { } net) net.Changed += UpdateNetwork;
         if (airplane != null) airplane.Changed += UpdateAirplane;
+        if (services.Bluetooth is { } bt) bt.Changed += UpdateBluetooth;
+        UpdateBluetooth();
         host.ThemeChanged += UpdateDark;
         UpdateNetwork();
         UpdateAirplane();
@@ -171,6 +178,26 @@ internal sealed class ControlCenterMain : PanelElement
         if (_services.Airplane is not { } air || !_airplaneGate.TryEnter()) return;
         _airplane.Dim = true;
         _ = Run(air.SetAsync(!air.IsOn), () => { _airplaneGate.Exit(); _airplane.Dim = false; UpdateAirplane(); });
+    }
+
+    private void UpdateBluetooth()
+    {
+        var bt = _services.Bluetooth;
+        bool on = bt?.RadioOn ?? false;
+        _bluetooth.On = on;
+        _bluetooth.Subtitle = on ? "Açık" : "Kapalı";
+    }
+
+    private void ToggleBluetooth()
+    {
+        if (_services.Bluetooth is not { Available: true } bt)
+        {
+            _window.Context.OpenUri("ms-settings:bluetooth");
+            return;
+        }
+        if (!_bluetoothGate.TryEnter()) return;
+        _bluetooth.Dim = true;
+        _ = Run(bt.SetRadioAsync(!bt.RadioOn), () => { _bluetoothGate.Exit(); _bluetooth.Dim = false; UpdateBluetooth(); });
     }
 
     private void UpdateDark() => _dark.On = Host.Theme == Core.Theming.ThemeMode.Dark;
@@ -269,6 +296,7 @@ internal sealed class ControlCenterMain : PanelElement
         _disposed = true;
         if (_services.Network is { } net) net.Changed -= UpdateNetwork;
         if (_services.Airplane is { } air) air.Changed -= UpdateAirplane;
+        if (_services.Bluetooth is { } bt) bt.Changed -= UpdateBluetooth;
         if (_services.Audio is { } audio) audio.Changed -= OnAudioChanged;
         if (_services.Brightness is { } brightness) brightness.Changed -= OnBrightnessChanged;
         _services.Media.Deactivate();
