@@ -46,6 +46,10 @@ internal sealed class SystemServices : IDisposable
 
     private MediaService? _media;
 
+    /// <summary>Windows bildirimleri (bildirim merkezi açılınca okunur).</summary>
+    public NotificationService Notifications => _notifications ??= new NotificationService(host);
+    private NotificationService? _notifications;
+
     public MediaService Media => _media ??= new MediaService(host);
 
     public NetworkService? Network { get; }
