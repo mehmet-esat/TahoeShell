@@ -16,7 +16,7 @@ namespace TahoeShell.ControlCenter.Tiles;
 /// </summary>
 internal sealed class NowPlayingTile : GlassTile
 {
-    private const float ControlSize = 25, ControlHit = 36, TitleTop = 52, LineStep = 15, ControlsFromBottom = 23;
+    private const float ControlSize = 26, ControlHit = 40, TitleTop = 68, LineStep = 18, ControlsFromBottom = 28;
 
     private readonly MediaService _media;
     private readonly ContainerVisual _artHost;
@@ -91,8 +91,8 @@ internal sealed class NowPlayingTile : GlassTile
         Relayout();
     }
 
-    private float ArtX => PanelMetrics.TilePad;
-    private float ArtY => PanelMetrics.TilePad + 1;
+    private float ArtX => PanelMetrics.TilePad - 1;
+    private float ArtY => PanelMetrics.TilePad - 1;
 
     private Vector2 ButtonCenter(int i)
     {

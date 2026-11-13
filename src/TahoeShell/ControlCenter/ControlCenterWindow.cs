@@ -77,11 +77,11 @@ internal sealed class ControlCenterMain : PanelElement
     private readonly SystemServices _services;
     private readonly ControlCenterWindow _window;
     private readonly List<(PanelElement Element, Vector2 Pos)> _placed = [];
-    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new(), _bluetoothGate = new();
+    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new();
 
-    private readonly Tile _network, _bluetooth, _airplane, _focus;
+    private readonly Tile _network, _focus;
     private readonly NowPlayingTile _nowPlaying;
-    private readonly CircleTile _dark, _screenshot;
+    private readonly CircleTile _bluetooth, _airplane, _dark, _screenshot;
     private readonly SliderTile? _volume, _brightness;
 
     public ControlCenterMain(ShellHost host, SystemServices services, ControlCenterWindow window) : base(host)
@@ -93,11 +93,11 @@ internal sealed class ControlCenterMain : PanelElement
         _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network));
         services.Media.Activate();
         _nowPlaying = new NowPlayingTile(host, services.Media);
-        // Okun yeri yok: dar sütunda "Bluetooth" kesiliyordu (taslakta da ok yok).
-        _bluetooth = new Tile(host, Glyphs.Bluetooth, "Bluetooth", "Kapalı", false, ToggleBluetooth,
-            () => window.ShowView(CcView.Bluetooth));
+        // Bluetooth ve uçak modu macOS Tahoe'daki gibi daire. Bluetooth dairesi ayrıntıyı açar (radyo anahtarı ve
+        // cihazlar orada); uçak modu dairesi doğrudan aç/kapa.
+        _bluetooth = new CircleTile(host, Glyphs.Bluetooth, false, () => window.ShowView(CcView.Bluetooth));
         var airplane = services.Airplane;
-        _airplane = new Tile(host, Glyphs.Airplane, "Uçak Modu", "Kapalı", false, ToggleAirplane, null);
+        _airplane = new CircleTile(host, Glyphs.Airplane, false, ToggleAirplane);
         _dark = new CircleTile(host, Glyphs.DarkMode, host.Theme == Core.Theming.ThemeMode.Dark,
             () => SystemToggles.SetDarkMode(host.Theme != Core.Theming.ThemeMode.Dark, host.LogError));
         _screenshot = new CircleTile(host, Glyphs.Screenshot, false, () =>
@@ -174,14 +174,12 @@ internal sealed class ControlCenterMain : PanelElement
     {
         bool on = _services.Airplane?.IsOn ?? false;
         _airplane.On = on;
-        _airplane.Subtitle = on ? "Açık" : "Kapalı";
     }
 
     private void ToggleAirplane()
     {
         if (_services.Airplane is not { } air || !_airplaneGate.TryEnter()) return;
-        _airplane.Dim = true;
-        _ = Run(air.SetAsync(!air.IsOn), () => { _airplaneGate.Exit(); _airplane.Dim = false; UpdateAirplane(); });
+        _ = Run(air.SetAsync(!air.IsOn), () => { _airplaneGate.Exit(); UpdateAirplane(); });
     }
 
     private void UpdateBluetooth()
@@ -189,19 +187,6 @@ internal sealed class ControlCenterMain : PanelElement
         var bt = _services.Bluetooth;
         bool on = bt?.RadioOn ?? false;
         _bluetooth.On = on;
-        _bluetooth.Subtitle = on ? "Açık" : "Kapalı";
-    }
-
-    private void ToggleBluetooth()
-    {
-        if (_services.Bluetooth is not { Available: true } bt)
-        {
-            _window.Context.OpenUri("ms-settings:bluetooth");
-            return;
-        }
-        if (!_bluetoothGate.TryEnter()) return;
-        _bluetooth.Dim = true;
-        _ = Run(bt.SetRadioAsync(!bt.RadioOn), () => { _bluetoothGate.Exit(); _bluetooth.Dim = false; UpdateBluetooth(); });
     }
 
     private void UpdateDark() => _dark.On = Host.Theme == Core.Theming.ThemeMode.Dark;
@@ -249,19 +234,22 @@ internal sealed class ControlCenterMain : PanelElement
         float gap = PanelMetrics.CcGap, w = WidthDip, cw = (w - gap) / 2;
         float th = PanelMetrics.TileHeight;
 
+        // macOS Tahoe düzeni: [Ağ | Şu an çalan], [Bluetooth, Uçak modu | ↑], [Odak | Karanlık, Ekran görüntüsü],
+        // Ekran, Ses. Daireler yarım sütunun ortasında.
+        float c = PanelMetrics.Circle, half = (cw - gap) / 2;
+        float CircleX(float colX, int i) => colX + i * (half + gap) + (half - c) / 2;
+
         Place(_network, 0, 0, cw);
         _nowPlaying.FixedHeight = 2 * th + gap;
         Place(_nowPlaying, cw + gap, 0, cw);
-        Place(_bluetooth, 0, th + gap, cw);
-
-        float y = 2 * (th + gap);
-        Place(_airplane, 0, y, cw);
-        float c = PanelMetrics.Circle, half = (cw - gap) / 2;
-        Place(_dark, cw + gap + (half - c) / 2, y + (th - c) / 2, c);
-        Place(_screenshot, cw + gap + half + gap + (half - c) / 2, y + (th - c) / 2, c);
+        float y = th + gap;
+        Place(_bluetooth, CircleX(0, 0), y + (th - c) / 2, c);
+        Place(_airplane, CircleX(0, 1), y + (th - c) / 2, c);
         y += th + gap;
 
-        Place(_focus, 0, y, w);
+        Place(_focus, 0, y, cw);
+        Place(_dark, CircleX(cw + gap, 0), y + (th - c) / 2, c);
+        Place(_screenshot, CircleX(cw + gap, 1), y + (th - c) / 2, c);
         y += th;
         _brightnessShown = _brightness != null && _services.Brightness?.Supported == true;
         if (_brightness != null) _brightness.Visual.IsVisible = _brightnessShown;

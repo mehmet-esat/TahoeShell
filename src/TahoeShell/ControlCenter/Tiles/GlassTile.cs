@@ -71,8 +71,8 @@ internal sealed class Tile : GlassTile
         Content.Children.InsertAtTop(_title.Visual);
         if (subtitle != null)
         {
-            // macOS Tahoe: alt satır başlıkla aynı boyut ve kalınlıkta, biraz soluk.
-            _sub = new TextVisual(host, subtitle, PanelMetrics.TileSubText, FontWeight.Semibold, default);
+            // macOS Tahoe: alt satır başlıkla aynı boyutta, ince ve soluk.
+            _sub = new TextVisual(host, subtitle, PanelMetrics.TileSubText, FontWeight.Regular, default);
             Content.Children.InsertAtTop(_sub.Visual);
         }
         if (chevron)
@@ -178,7 +178,7 @@ internal sealed class CircleTile : GlassTile
         _onClick = onClick;
         _fill = new RoundRect(C);
         Content.Children.InsertAtTop(_fill.Visual);
-        float g = MathF.Round(PanelMetrics.Circle * 0.4f);
+        float g = MathF.Round(PanelMetrics.Circle * 0.36f);
         _icon = new IconVisual(host, glyph, default, new Vector2(g));
         Content.Children.InsertAtTop(_icon.Visual);
         Recolor();
@@ -224,7 +224,7 @@ internal sealed class CircleTile : GlassTile
 /// </summary>
 internal sealed class SliderTile : GlassTile
 {
-    private const float TitleTop = 9, SliderCenter = 38, OutputGap = 10, OutputGlyph = 14;
+    private const float TitleTop = 12, SliderCenter = 45, OutputGap = 10, OutputGlyph = 16;
 
     private readonly TextVisual _title;
     private readonly RoundRect? _outputBg;
@@ -253,7 +253,7 @@ internal sealed class SliderTile : GlassTile
 
     public ThinSlider Slider { get; }
 
-    private static float Pad => PanelMetrics.TilePad + 1;
+    private static float Pad => PanelMetrics.TilePad + 2;
     private static float SliderX => Pad;
     private static float SliderY => SliderCenter - ThinSlider.Height / 2;
     private float OutputX => WidthDip - PanelMetrics.TilePad - PanelMetrics.OutputButton;
