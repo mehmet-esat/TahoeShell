@@ -56,6 +56,7 @@ internal static class Program
             using var panels = new Panels.PanelController(host, menuBars, services);
             using var tray = CreateTray(host);
             using var trayUi = tray != null ? new MenuBar.TrayController(host, menuBars, tray) : null;
+            using var dock = new Dock.DockController(host, menuBars, DataDir);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

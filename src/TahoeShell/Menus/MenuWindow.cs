@@ -39,6 +39,7 @@ internal sealed class MenuWindow : SurfaceWindow
     private readonly Action? _onClosed;
     private readonly Vector2 _glassSizeDip;
     private bool _closing;
+    private readonly bool _above; // dock: menü çapanın üstünde açılır
 
     /// <summary>Sol/sağ ok: komşu menü başlığına geç (−1 / +1).</summary>
     public static event Action<int>? NavigateSibling;
@@ -46,9 +47,10 @@ internal sealed class MenuWindow : SurfaceWindow
     public static bool IsOpen => _current is not null;
 
     private MenuWindow(ShellHost host, IReadOnlyList<MenuItem> items, System.Drawing.Point anchorPx, MonitorInfo monitor,
-        HWND previousForeground, Action? onClosed)
+        HWND previousForeground, Action? onClosed, bool above)
         : base(host, InitialBounds(anchorPx, monitor), activatable: true)
     {
+        _above = above;
         _items = items;
         _nav = new MenuNavigator(items);
         _previousForeground = previousForeground;
@@ -106,12 +108,12 @@ internal sealed class MenuWindow : SurfaceWindow
 
     /// <summary>Menüyü açar (açık olan varsa önce kapatılır).</summary>
     public static void Show(ShellHost host, IReadOnlyList<MenuItem> items, System.Drawing.Point anchorPx, MonitorInfo monitor,
-        HWND previousForeground, Action? onClosed = null)
+        HWND previousForeground, Action? onClosed = null, bool above = false)
     {
         // Menüden menüye geçerken odağı önceki pencereye geri verme: yeni menü odağı alamazdı
         // (ön plan kilidi) ve tuşlar yanlış pencereye giderdi.
         _current?.Close(restoreFocus: false);
-        var menu = new MenuWindow(host, items, anchorPx, monitor, previousForeground, onClosed);
+        var menu = new MenuWindow(host, items, anchorPx, monitor, previousForeground, onClosed, above);
         _current = menu;
         PInvoke.ShowWindow(menu.Handle, SHOW_WINDOW_CMD.SW_SHOW);
         // Odak alamayan menü takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
@@ -136,11 +138,12 @@ internal sealed class MenuWindow : SurfaceWindow
         // Camın sol üstü çapada; ekrandan taşmasın.
         int gx = Math.Min(anchorPx.X, monitor.Bounds.Right - gw - (int)(4 * s));
         gx = Math.Max(gx, monitor.Bounds.Left + (int)(4 * s));
-        int gy = anchorPx.Y + (int)(4 * s);
+        int gy = _above ? anchorPx.Y - gh - (int)(4 * s) : anchorPx.Y + (int)(4 * s);
         // Pencere menü çubuğunun üstüne taşmasın (komşu başlıklar fareyi görmeye devam etsin);
         // gölge aşağı doğru düştüğü için üstte küçük pay yeterli.
-        int top = Math.Max(gy - margin, anchorPx.Y);
-        SetBounds(new RECT { left = gx - margin, top = top, right = gx + gw + margin, bottom = gy + gh + margin });
+        int top = _above ? gy - margin : Math.Max(gy - margin, anchorPx.Y);
+        int bottom = _above ? Math.Min(gy + gh + margin, anchorPx.Y) : gy + gh + margin;
+        SetBounds(new RECT { left = gx - margin, top = top, right = gx + gw + margin, bottom = bottom });
 
         _glass.SizeDip = _glassSizeDip;
         _glass.Scale = s;

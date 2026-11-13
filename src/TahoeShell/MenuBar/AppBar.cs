@@ -16,6 +16,7 @@ internal sealed unsafe class AppBar : IDisposable
     private bool _registered;
     private Rect _monitor;
     private int _height;
+    private bool _bottom;
 
     public uint CallbackMessage { get; }
 
@@ -32,8 +33,12 @@ internal sealed unsafe class AppBar : IDisposable
     }
 
     /// <summary>Monitörün üstünde <paramref name="heightPx"/> yükseklik ayırır; ayrılan dikdörtgeni döner.</summary>
-    public RECT Reserve(Rect monitor, int heightPx)
+    public RECT Reserve(Rect monitor, int heightPx) => Reserve(monitor, heightPx, bottom: false);
+
+    /// <param name="bottom">true: alt kenar (dock).</param>
+    public RECT Reserve(Rect monitor, int heightPx, bool bottom)
     {
+        _bottom = bottom;
         _monitor = monitor;
         _height = heightPx;
         var data = NewData();
@@ -49,11 +54,14 @@ internal sealed unsafe class AppBar : IDisposable
             _registered = true;
         }
 
-        data.uEdge = PInvoke.ABE_TOP;
-        data.rc = new RECT { left = monitor.Left, top = monitor.Top, right = monitor.Right, bottom = monitor.Top + heightPx };
+        data.uEdge = bottom ? PInvoke.ABE_BOTTOM : PInvoke.ABE_TOP;
+        data.rc = bottom
+            ? new RECT { left = monitor.Left, top = monitor.Bottom - heightPx, right = monitor.Right, bottom = monitor.Bottom }
+            : new RECT { left = monitor.Left, top = monitor.Top, right = monitor.Right, bottom = monitor.Top + heightPx };
         PInvoke.SHAppBarMessage(PInvoke.ABM_QUERYPOS, ref data);
-        // Kabuk üst kenarı başka bir AppBar yüzünden aşağı itebilir; yüksekliği koru.
-        data.rc.bottom = data.rc.top + heightPx;
+        // Kabuk kenarı başka bir AppBar yüzünden kaydırabilir; yüksekliği koru.
+        if (bottom) data.rc.top = data.rc.bottom - heightPx;
+        else data.rc.bottom = data.rc.top + heightPx;
         PInvoke.SHAppBarMessage(PInvoke.ABM_SETPOS, ref data);
         return data.rc;
     }
@@ -74,7 +82,7 @@ internal sealed unsafe class AppBar : IDisposable
         switch ((uint)w.Value)
         {
             case PInvoke.ABN_POSCHANGED when _registered:
-                PositionChanged?.Invoke(Reserve(_monitor, _height));
+                PositionChanged?.Invoke(Reserve(_monitor, _height, _bottom));
                 break;
             case PInvoke.ABN_FULLSCREENAPP:
                 FullscreenChanged?.Invoke(l.Value != 0);

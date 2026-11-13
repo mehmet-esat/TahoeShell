@@ -11,6 +11,9 @@ public sealed class ShellConfig
     /// <summary>Dock'a sabitlenmiş uygulamalar, sırasıyla (exe adı ya da URI).</summary>
     public List<string> PinnedApps { get; set; } = [.. DefaultPinnedApps];
 
+    /// <summary>Dock: sabitlenmiş kimliğin (exe adı) çalışırken görülen tam yolu; başlatmak için.</summary>
+    public Dictionary<string, string> AppPaths { get; set; } = [];
+
     public bool Magnification { get; set; } = true;
 
     public bool AutoHideDock { get; set; }
