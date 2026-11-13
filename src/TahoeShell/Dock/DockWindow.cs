@@ -38,6 +38,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         public required ContainerVisual Wrapper, Holder;
         public IconVisual? Icon;
         public ShapeVisual? Squircle;
+        public CompositionRoundedRectangleGeometry? SquircleGeo;
         public SpriteVisual? Dot, Line;
         public DockSlot Slot;
 
@@ -58,6 +59,11 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     private readonly AppBar _appBar;
     private bool _magnify, _autoHide, _hover, _trackingLeave, _fullscreenHidden, _autoHidden;
     private float? _mouseRest;
+    /// <summary>
+    /// İkonların çizildiği boyut (DIP): durağanken ikon boyutu (keskin, compositor ölçeklemez), fare girince en büyük
+    /// boyut. Hep en büyükte çizip küçültmek pikselleştiriyordu.
+    /// </summary>
+    private float _render = DockMetrics.Icon;
     private float _pillLeft, _winW;
     private int _pressIndex = -1, _hoverIndex = -1;
     private Vector2 _pressPt;
@@ -160,35 +166,61 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             it.Wrapper.Children.InsertAtTop(it.Line);
             return it;
         }
-        float s = Scale, max = MaxIcon * s;
-        it.Holder.Size = new Vector2(max);
+        float s = Scale;
         if (e.Squircle)
         {
-            var geo = c.CreateRoundedRectangleGeometry();
-            geo.Size = new Vector2(max);
-            geo.CornerRadius = new Vector2(max * DockMetrics.SquircleRadiusRatio);
-            var shape = c.CreateSpriteShape(geo);
+            it.SquircleGeo = c.CreateRoundedRectangleGeometry();
+            var shape = c.CreateSpriteShape(it.SquircleGeo);
             shape.FillBrush = c.CreateColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
             it.Squircle = c.CreateShapeVisual();
-            it.Squircle.Size = new Vector2(max);
             it.Squircle.Shapes.Add(shape);
             it.Holder.Children.InsertAtTop(it.Squircle);
         }
-        float iconDip = e.Squircle ? MaxIcon * DockMetrics.SquircleIconRatio
-            : e.Icon.File is null ? MaxIcon * DockMetrics.BareIconRatio // Windows ikonu: kenar boşluğu yok, küçült
-            : MaxIcon;
+        float iconDip = IconDip(e, _render);
         if (e.Icon.File is { } f) it.Icon = new IconVisual(Host, f, new Vector2(iconDip));
         else if (e.Icon.HIcon != 0) it.Icon = new IconVisual(Host, e.Icon.HIcon, new Vector2(iconDip));
         if (it.Icon != null)
         {
             it.Icon.Scale = s;
-            float inset = (MaxIcon - iconDip) / 2 * s;
-            it.Icon.Visual.Offset = new Vector3(inset, inset, 0);
             it.Holder.Children.InsertAtTop(it.Icon.Visual);
         }
+        SizeItem(it);
         it.Dot = c.CreateSpriteVisual();
         it.Wrapper.Children.InsertAtTop(it.Dot);
         return it;
+    }
+
+    private static float IconDip(DockEntry e, float tile) =>
+        e.Squircle ? tile * DockMetrics.SquircleIconRatio
+        : e.Icon.File is null ? tile * DockMetrics.BareIconRatio // Windows ikonu: kendi kenar boşluğu az
+        : tile;
+
+    /// <summary>Öğeyi geçerli çizim boyutuna göre kurar (ikon o boyutta yeniden çizilir).</summary>
+    private void SizeItem(Item it)
+    {
+        if (it.Entry.Kind == DockKind.Separator) return;
+        float s = Scale, tile = _render * s;
+        it.Holder.Size = new Vector2(tile);
+        if (it.SquircleGeo != null && it.Squircle != null)
+        {
+            it.SquircleGeo.Size = new Vector2(tile);
+            it.SquircleGeo.CornerRadius = new Vector2(tile * DockMetrics.SquircleRadiusRatio);
+            it.Squircle.Size = new Vector2(tile);
+        }
+        if (it.Icon != null)
+        {
+            float iconDip = IconDip(it.Entry, _render);
+            it.Icon.Size = new Vector2(iconDip);
+            float inset = MathF.Round((_render - iconDip) / 2 * s);
+            it.Icon.Visual.Offset = new Vector3(inset, inset, 0);
+        }
+    }
+
+    private void SetRender(float tile)
+    {
+        if (_render == tile) return;
+        _render = tile;
+        foreach (var it in _items) SizeItem(it);
     }
 
     private void Recolor()
@@ -258,13 +290,15 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
                 continue;
             }
             if (_dragging && i == _pressIndex) continue; // sürüklenen öğe fareyi izler
-            it.Holder.Scale = new Vector3(slot.Size / MaxIcon, slot.Size / MaxIcon, 1);
+            it.Holder.Scale = new Vector3(slot.Size / _render, slot.Size / _render, 1);
             it.Holder.Offset = new Vector3(MathF.Round(x * s), MathF.Round((iconsBottom - slot.Size) * s), 0);
             it.Holder.Opacity = 1;
             if (it.Dot != null)
             {
                 it.Dot.Size = new Vector2(DockMetrics.Dot * s);
-                it.Dot.Offset = new Vector3(MathF.Round((x + slot.Size / 2 - DockMetrics.Dot / 2) * s), MathF.Round((iconsBottom + 1) * s), 0);
+                // Referanstaki gibi alt iç boşluğun ortasında.
+                it.Dot.Offset = new Vector3(MathF.Round((x + slot.Size / 2 - DockMetrics.Dot / 2) * s),
+                    MathF.Round((iconsBottom + (DockMetrics.PadY - DockMetrics.Dot) / 2) * s), 0);
             }
         }
         _ = rest;
@@ -319,6 +353,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
                     if (!InsidePill(p)) return 0;
                     _hover = true;
                     _hideTimer.Stop();
+                    if (_magnify) SetRender(MaxIcon); // büyüyen ikonlar en büyük boyutta çizilir
                     float oldH = RestHeight;
                     Place();
                     p.Y += WinH - oldH; // pencere yukarı büyüdü: istemci y kaydı
@@ -385,6 +420,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         if (!_hover) return;
         _hover = false;
         _mouseRest = null;
+        SetRender(DockMetrics.Icon); // durağan: tam boyutta, keskin
         Place();
         if (_autoHide) _hideTimer.Start();
     }
@@ -423,7 +459,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         float s = Scale, size = DockMetrics.Icon;
         float pillTop = WinH - DockMetrics.BottomGap - DockMetrics.Height;
         _dragRemove = it.Entry.Pinned && p.Y < pillTop - RemoveDistance;
-        it.Holder.Scale = new Vector3(size / MaxIcon, size / MaxIcon, 1);
+        it.Holder.Scale = new Vector3(size / _render, size / _render, 1);
         it.Holder.Offset = new Vector3(MathF.Round((p.X - size / 2) * s), MathF.Round((p.Y - size / 2) * s), 0);
         it.Holder.Opacity = _dragRemove ? 0.35f : 0.75f;
         if (it.Dot != null) it.Dot.IsVisible = false;

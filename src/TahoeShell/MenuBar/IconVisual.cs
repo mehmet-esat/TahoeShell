@@ -186,6 +186,7 @@ internal sealed unsafe class IconVisual : IDisposable
         IWICFormatConverter* converter = null;
         ID2D1Bitmap* bitmap = null;
         IWICBitmap* iconBitmap = null;
+        IWICBitmapScaler* scaler = null;
         try
         {
             Guid clsid = PInvoke.CLSID_WICImagingFactory;
@@ -216,6 +217,14 @@ internal sealed unsafe class IconVisual : IDisposable
                 source = (IWICBitmapSource*)frame;
             }
             else source = (IWICBitmapSource*)iconBitmap;
+            // Kaynak (256 px ikon) hedef boyuta yüksek kaliteli kübik küçültülür; D2D'nin doğrusal çizimi
+            // büyük oranlarda pikselleştiriyordu. Kapak (kırpılan) hariç.
+            if (_imageBytes.IsEmpty)
+            {
+                factory->CreateBitmapScaler(&scaler);
+                scaler->Initialize(source, (uint)pw, (uint)ph, WICBitmapInterpolationMode.WICBitmapInterpolationModeHighQualityCubic);
+                source = (IWICBitmapSource*)scaler;
+            }
             factory->CreateFormatConverter(&converter);
             Guid pbgra = PInvoke.GUID_WICPixelFormat32bppPBGRA;
             converter->Initialize(source, &pbgra, WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0,
@@ -244,6 +253,7 @@ internal sealed unsafe class IconVisual : IDisposable
         {
             if (bitmap != null) bitmap->Release();
             if (iconBitmap != null) iconBitmap->Release();
+            if (scaler != null) scaler->Release();
             if (converter != null) converter->Release();
             if (frame != null) frame->Release();
             if (decoder != null) decoder->Release();
