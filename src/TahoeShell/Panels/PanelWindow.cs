@@ -170,7 +170,8 @@ internal class PanelWindow : SurfaceWindow
 
     protected void ShowAndActivate()
     {
-        Animate();
+        // Tahoe videosu (60 kare/sn): denetim merkezi ve menü panelleri tek karede, animasyonsuz açılır.
+        // Ölçek/solma yalnızca panel içinde görünüm değişirken (ayrıntıya geçiş, ~200 ms) kullanılır.
         PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_SHOW);
         _shown = true;
         // Odak alamayan panel takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
@@ -187,7 +188,7 @@ internal class PanelWindow : SurfaceWindow
         return !PInvoke.SystemParametersInfo(SYSTEM_PARAMETERS_INFO_ACTION.SPI_GETCLIENTAREAANIMATION, 0, &on, 0) || on;
     }
 
-    /// <summary>Taslak: 220 ms, ölçek 0,92 → 1 ve opaklık 0 → 1, cubic-bezier(.2,1.3,.4,1), sağ üstten.</summary>
+    /// <summary>Görünüm değişimi: 220 ms, ölçek 0,92 → 1 ve opaklık 0 → 1, cubic-bezier(.2,1.3,.4,1), sağ üstten.</summary>
     private void Animate()
     {
         if (!AnimationsEnabled()) return;

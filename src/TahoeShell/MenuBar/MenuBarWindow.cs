@@ -21,7 +21,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
 {
     public const float HeightDip = 28;
     public const float TextSizeDip = 13;
-    private const float HoverPadDip = 7, HoverHeightDip = 22, HoverRadiusDip = 6;
+    private const float HoverPadDip = 7, HoverHeightDip = 22, HoverRadiusDip = 11; // Tahoe: tam kapsül
     private const float InactiveOpacity = 0.55f;
     private const uint AppBarCallback = PInvoke.WM_USER + 1;
 

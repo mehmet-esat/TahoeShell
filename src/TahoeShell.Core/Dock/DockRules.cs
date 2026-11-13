@@ -7,7 +7,7 @@ namespace TahoeShell.Core.Dock;
 public static class DockMetrics
 {
     public const float Icon = 40, Gap = 13, PadX = 12, PadY = 13, Radius = 24, BottomGap = 6, Separator = 1, SeparatorHeight = 47;
-    public const float MaxScale = 1.75f, RangeIcons = 3, Dot = 4, DotGap = 5, LabelGap = 8;
+    public const float MaxScale = 1.75f, RangeIcons = 3, Dot = 3, DotGap = 5, LabelGap = 19;
     public const float SquircleRadiusRatio = 0.23f, SquircleIconRatio = 0.7f;
 
     /// <summary>Kutusuz Windows ikonu yuvanın bu oranında (Windows ikonlarının kendi kenar boşluğu az; macOS kutuları yuvayı doldurur).</summary>

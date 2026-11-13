@@ -296,9 +296,9 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             if (it.Dot != null)
             {
                 it.Dot.Size = new Vector2(DockMetrics.Dot * s);
-                // Referanstaki gibi alt iç boşluğun ortasında.
+                // Tahoe videosu: nokta merkezi alt iç boşluğun üçte ikisinde (ikon altından 8,5 DIP).
                 it.Dot.Offset = new Vector3(MathF.Round((x + slot.Size / 2 - DockMetrics.Dot / 2) * s),
-                    MathF.Round((iconsBottom + (DockMetrics.PadY - DockMetrics.Dot) / 2) * s), 0);
+                    MathF.Round((iconsBottom + DockMetrics.PadY * 0.66f - DockMetrics.Dot / 2) * s), 0);
             }
         }
         _ = rest;
