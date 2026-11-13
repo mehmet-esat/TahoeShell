@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tepsi Simgeleri</title>
+<style>
+  :root{--page-bg:#f4f5f9;--page-fg:#1b1d26;--muted:#5d6275;--ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3}}
+  :root[data-theme="dark"]{--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3}
+  body{background:var(--page-bg);color:var(--page-fg);font-family:var(--ui);margin:0;padding:24px 16px}
+  main{max-width:1000px;margin:0 auto;display:grid;gap:14px}
+  h1{font-size:1.4rem;margin:0} p{margin:0;color:var(--muted);line-height:1.5;max-width:72ch}
+  .stage{position:relative;border-radius:14px;overflow:hidden;height:220px;
+    background:linear-gradient(160deg,#5a3d8a,#2a5d8f 50%,#173247)}
+  .bar{position:absolute;inset:0 0 auto 0;height:28px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 16px;color:#fff;font:13px var(--ui);text-shadow:0 0 6px rgba(0,0,0,.35)}
+  .bar .l,.bar .r{display:flex;align-items:center;gap:15px;white-space:nowrap}
+  .bar b{font-weight:700}
+  .ti{width:16px;height:16px;border-radius:4px;display:inline-block;position:relative}
+  .ti.hover::before{content:"";position:absolute;inset:-3px -7px;border-radius:6px;background:rgba(255,255,255,.32);z-index:-1}
+  .more{font-size:15px;opacity:.9}
+  .tip{position:absolute;top:34px;padding:5px 10px;border-radius:9px;font:12px var(--ui);color:#f5f5f7;
+    background:rgba(34,34,42,.62);backdrop-filter:blur(18px) saturate(150%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 8px 20px rgba(0,0,0,.35)}
+  .sys{width:16px;height:14px;border:1.6px solid #fff;border-radius:3px;box-sizing:border-box;display:inline-block}
+  .cap{position:absolute;bottom:12px;left:16px;right:16px;color:rgba(255,255,255,.8);font-size:12px}
+  @media (max-width:640px){.bar .l span:nth-child(n+4){display:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Menü çubuğu — tepsi simgeleri (1b-2)</h1>
+  <p>Arka plan uygulamalarının kendi renkli simgeleri, sağ tarafta ağ simgesinin solunda, 16 DIP, aralık 15 DIP (diğer sağ öğelerle aynı). En fazla 7 simge görünür; fazlası için "»" düğmesi: basınca gizli simgeler çubukta açılır (sol menüler gerekirse geri çekilir), tekrar basınca ya da 20 sn sonra kapanır. Üzerine gelince 600 ms sonra cam ipucu baloncuğu. Yalnızca etkin monitörün çubuğunda.</p>
+  <div class="stage">
+    <div class="bar">
+      <div class="l"><span>&#63743;</span><b>Discord</b><span>Dosya</span><span>Düzen</span><span>Görünüm</span></div>
+      <div class="r">
+        <span class="more">»</span>
+        <span class="ti" style="background:#5865f2"></span>
+        <span class="ti hover" style="background:#1b2838;box-shadow:inset 0 0 0 2px #66c0f4"></span>
+        <span class="ti" style="background:#ff5a5f"></span>
+        <span class="ti" style="background:#44d62c"></span>
+        <span class="sys"></span><span>🔊︎</span><span>⌘</span><span>Cum 13 Kas 19:40</span>
+      </div>
+    </div>
+    <div class="tip" style="right:290px">Steam</div>
+    <div class="cap">Koyu duvar kağıdında beyaz yazı; simgeler uygulamanın kendi renkleri (yeniden renklenmez).</div>
+  </div>
+</main>
+</body>
+</html>

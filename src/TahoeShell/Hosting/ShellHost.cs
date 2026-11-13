@@ -37,6 +37,11 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public event Action? ThemeChanged;
     public event Action? TransparencyChanged;
     public event Action? TaskbarRecreated;
+
+    private long _suppressTaskbarCreatedUntil;
+
+    /// <summary>Kabuk TaskbarCreated yayınlayacak (tepsi devralma): bu süre içinde gelen yayın Explorer'ın değil bizim.</summary>
+    public void SuppressTaskbarCreated(int ms) => _suppressTaskbarCreatedUntil = Environment.TickCount64 + ms;
     /// <summary>Ekran düzeni, çözünürlük ya da ölçek değişmiş olabilir.</summary>
     public event Action? DisplayChanged;
     /// <summary>Duvar kağıdı (ya da slayt gösterisi resmi) değişti.</summary>
@@ -120,6 +125,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
         handled = false;
         if (msg == _taskbarCreatedMsg)
         {
+            if (Environment.TickCount64 < _suppressTaskbarCreatedUntil) return 0; // kabuğun kendi yayını (tepsi)
             TaskbarRecreated?.Invoke();
             return 0;
         }

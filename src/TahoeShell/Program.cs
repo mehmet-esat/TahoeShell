@@ -17,6 +17,8 @@ internal static class Program
             return Watchdog(pid);
         if (args is ["--spike1c", var spikeMode])
             return Dev.Spike1c.Run(spikeMode, DataDir);
+        if (args is ["--spike1b2", ..] spikeArgs)
+            return Dev.Spike1b2.Run(spikeArgs.Length > 1 ? spikeArgs[1] : null, DataDir);
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
@@ -52,6 +54,8 @@ internal static class Program
             using var menus = new MenuBar.MenuBarController(host, menuBars);
             using var services = new Services.SystemServices(host);
             using var panels = new Panels.PanelController(host, menuBars, services);
+            using var tray = CreateTray(host);
+            using var trayUi = tray != null ? new MenuBar.TrayController(host, menuBars, tray) : null;
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }
@@ -94,7 +98,19 @@ internal static class Program
         {
             new TaskbarController().RestoreAll();
             marker.Clear();
+            Services.TrayService.BroadcastTaskbarCreated(); // tepsi penceremiz öldü: simgeler Explorer'a geri eklensin
         }
         return 0;
+    }
+
+    /// <summary>Tepsi devralma başarısız olursa kabuk tepsisiz çalışır (simgeler Explorer'da kalır).</summary>
+    private static Services.TrayService? CreateTray(Hosting.ShellHost host)
+    {
+        try { return new Services.TrayService(host); }
+        catch (Exception e)
+        {
+            host.LogError(e);
+            return null;
+        }
     }
 }

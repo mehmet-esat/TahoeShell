@@ -129,3 +129,20 @@ Ekran görüntüleri: `assets/1c-denetim-merkezi.png`, `assets/1c-su-an-calan.pn
 | 5. Panel açıkken tema / monitör düzeni / Explorer | Tema: **geçti** (denetim merkezi açıkken karanlık mod değişti, anında uygulandı). Monitör düzeni değişimi ve Explorer yeniden başlaması panel açıkken **denenmedi** (menülerle aynı yol 1b'de denendi). |
 
 **Denenmedi:** şarkı ileri/geri (kullanıcının çalma sırasını değiştirir) ve şarkı değişince güncelleme, oturum yokken "Çalan bir şey yok", kayıtlı Wi‑Fi ağına bağlanma, kablo çıkınca Wi‑Fi simgesi, eşleşmiş Bluetooth cihaz listesi (bu bilgisayarda eşleşmiş cihaz yok).
+
+## 1b-2 spike — tepsi simgelerini devralma (2026-11-13, build 26300)
+`TahoeShell.exe --spike1b2 12` (`src/TahoeShell/Dev/Spike1b2.cs`): kendi `Shell_TrayWnd` penceremiz (WS_EX_TOPMOST, 0×0
+popup) açıldı, `FindWindow("Shell_TrayWnd")` bizi döndürdü, `TaskbarCreated` yayınlandı, 12 sn'de 26 Shell_NotifyIcon
+kaydı (11 kaynak: Steam, Discord, Blitz, Razer, bdagent, ltk-manager, SecurityHealthSystray, pythonw, claude,
+TranslucentTB, explorer) ve 57 appbar mesajı alındı; hepsi Explorer'ın tepsisine iletildi, sonunda pencere kapatılıp
+yeniden yayın yapıldı (uygulamalar simgelerini Explorer'a geri ekledi).
+- **Sonuç: çalışıyor.** İmza 0x34753423, veri 1484 bayt (NOTIFYICONDATA32 + 520 bayt ek); szTip 24, sürüm 800,
+  GUID 936 ofsetinde doğru okundu. Simgeler 32 bit HICON.
+- Sürüm 4 (NIN_SELECT/WM_CONTEXTMENU) ve sürüm 0 (eski fare mesajları) uygulamalar karışık.
+- Explorer'ın kendi simgeleri de bu yoldan geliyor (Hoparlör, mikrofon kullanımı, Donanımı Güvenle Kaldır;
+  GUID 7820ae7x) → sahibi explorer olanlar gösterilmez.
+- **Risk:** Explorer tepsisi 12 sn'de 2 kez öne geçti (büyük olasılıkla çalışan kabuğun TaskbarCreated üzerine
+  görev çubuğunu yeniden gizlemesi); arada gelen kayıtlar yalnızca Explorer'a gider. Kabukta: zamanlayıcı ile
+  en üstte kalma + kendi yayınımıza tepki vermeme.
+- Uygulama kendi appbar'ımızın (menü çubuğu) SHAppBarMessage'larını da alıyor → dwData 0 mutlaka Explorer'a iletilip
+  sonucu döndürülmeli.

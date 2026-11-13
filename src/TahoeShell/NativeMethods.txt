@@ -165,3 +165,5 @@ GetCurrentThreadId
 BringWindowToTop
 GetAsyncKeyState
 VIRTUAL_KEY
+GetDoubleClickTime
+WM_RBUTTONDOWN
