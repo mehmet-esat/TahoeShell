@@ -19,6 +19,9 @@ public sealed class ShellConfig
     public bool AutoHideDock { get; set; }
 
     public string? LogoImagePath { get; set; }
+
+    /// <summary>Spotlight: uygulama başına açılma sayısı (sık açılan öne çıkar, "Öneriler").</summary>
+    public Dictionary<string, int> LaunchCounts { get; set; } = [];
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

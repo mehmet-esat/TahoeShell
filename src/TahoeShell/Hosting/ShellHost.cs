@@ -25,6 +25,11 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
 
     private readonly HWND _messageWindow;
     private readonly uint _taskbarCreatedMsg;
+    private readonly uint _commandMsg;
+
+    /// <summary>İkinci bir kopyanın komutu (<c>TahoeShell.exe --spotlight</c> gibi); değer komut kodudur.</summary>
+    public event Action<int>? CommandReceived;
+    public const string CommandMessageName = "TahoeShell.Command", HostClassName = "TahoeShell.Host";
     private bool _exiting;
 
     public Compositor Compositor { get; }
@@ -68,9 +73,12 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
 
         // Yayın mesajlarını (WM_SETTINGCHANGE, TaskbarCreated) almak için gizli üst düzey pencere;
         // HWND_MESSAGE pencereleri yayın almaz.
-        _messageWindow = WindowRouter.Create("TahoeShell.Host", WINDOW_EX_STYLE.WS_EX_TOOLWINDOW, WINDOW_STYLE.WS_POPUP, 0, 0, 0, 0);
+        _messageWindow = WindowRouter.Create(HostClassName, WINDOW_EX_STYLE.WS_EX_TOOLWINDOW, WINDOW_STYLE.WS_POPUP, 0, 0, 0, 0);
         WindowRouter.Register(_messageWindow, this);
         _taskbarCreatedMsg = PInvoke.RegisterWindowMessage("TaskbarCreated");
+        _commandMsg = PInvoke.RegisterWindowMessage(CommandMessageName);
+        // Kabuk yükseltilmiş çalışmıyor; yine de düşük bütünlüklü süreçlerden komut gelebilsin.
+        PInvoke.ChangeWindowMessageFilterEx(_messageWindow, _commandMsg, WINDOW_MESSAGE_FILTER_ACTION.MSGFLT_ALLOW, null);
 
         // Geçici çıkış yolu (logo menüsü 1b'de gelene kadar): Ctrl+Alt+Shift+Q
         PInvoke.RegisterHotKey(_messageWindow, ExitHotkeyId,
@@ -81,6 +89,24 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             LogError(e);
             Exit();
         };
+    }
+
+    private readonly Dictionary<int, Action> _hotkeys = [];
+    private int _nextHotkeyId = 100;
+
+    /// <summary>
+    /// Genel kısayol tuşu (Spotlight: Alt+Boşluk). Başka bir program tuşu tutuyorsa false döner ve günlüğe yazılır.
+    /// </summary>
+    public bool RegisterHotKey(HOT_KEY_MODIFIERS mods, uint vk, Action action)
+    {
+        int id = _nextHotkeyId++;
+        if (!PInvoke.RegisterHotKey(_messageWindow, id, mods | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vk))
+        {
+            LogError(new InvalidOperationException($"Kısayol alınamadı (değiştirici {mods}, tuş 0x{vk:X}); başka bir program kullanıyor olabilir."));
+            return false;
+        }
+        _hotkeys[id] = action;
+        return true;
     }
 
     public void Run()
@@ -133,6 +159,13 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public nint WndProc(HWND hwnd, uint msg, WPARAM w, LPARAM l, out bool handled)
     {
         handled = false;
+        if (msg == _commandMsg)
+        {
+            handled = true;
+            try { CommandReceived?.Invoke((int)w.Value); }
+            catch (Exception e) { LogError(e); }
+            return 0;
+        }
         if (msg == _taskbarCreatedMsg)
         {
             if (Environment.TickCount64 < _suppressTaskbarCreatedUntil) return 0; // kabuğun kendi yayını (tepsi)
@@ -144,6 +177,12 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             case PInvoke.WM_HOTKEY when (int)w.Value == ExitHotkeyId:
                 handled = true;
                 Exit();
+                return 0;
+
+            case PInvoke.WM_HOTKEY when _hotkeys.TryGetValue((int)w.Value, out var hotkeyAction):
+                handled = true;
+                try { hotkeyAction(); }
+                catch (Exception e) { LogError(e); }
                 return 0;
 
             case PInvoke.WM_DISPLAYCHANGE:

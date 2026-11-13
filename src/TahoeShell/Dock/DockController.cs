@@ -86,7 +86,8 @@ internal sealed unsafe partial class DockController : IDisposable
         var w = new DockWindow(_host, monitor, cfg.Magnification, cfg.AutoHideDock);
         w.Clicked += e => Guard(() => OnClicked(e));
         w.ContextRequested += (e, p) => Guard(() => OnContext(e, p));
-        w.Reordered += (id, i) => Guard(() => SavePinned(DockItems.Move(_host.Config.PinnedApps, id, i)));
+        // Dock sırası: 0 = ilk sabit uygulama, 1 = Uygulamalar, sonra diğerleri → sabit listeye çevir.
+        w.Reordered += (id, i) => Guard(() => SavePinned(DockItems.Move(_host.Config.PinnedApps, id, i > 1 ? i - 1 : i)));
         w.DraggedOut += id => Guard(() => SavePinned(DockItems.Unpin(_host.Config.PinnedApps, id)));
         _window = w;
         Rebuild();
@@ -119,6 +120,9 @@ internal sealed unsafe partial class DockController : IDisposable
             var src = _icons.Resolve(app.Id, iconFrom);
             entries.Add(new DockEntry(DockKind.App, app.Id, src, SquircleWindowsIcons && src.NeedsSquircle, app.Running, app.Pinned, Label(app.Id, path)));
         }
+        // Uygulamalar (Tahoe'daki gibi ikinci sırada, Finder'ın yanında); sabit, kaldırılamaz.
+        entries.Insert(Math.Min(1, entries.Count),
+            new DockEntry(DockKind.App, DockIconNames.AppsId, _icons.Resolve(DockIconNames.AppsId, null), false, false, false, "Uygulamalar"));
         entries.Add(new DockEntry(DockKind.Separator, "sep", default, false, false, false, ""));
         entries.Add(new DockEntry(DockKind.Trash, "trash", _icons.Trash(_trashFull), false, false, false, "Çöp Kutusu"));
         _window.SetItems(entries);
@@ -185,6 +189,7 @@ internal sealed unsafe partial class DockController : IDisposable
     private void OnClicked(DockEntry e)
     {
         if (e.Kind == DockKind.Trash) { Start("explorer.exe", "shell:RecycleBinFolder"); return; }
+        if (e.Id == DockIconNames.AppsId) { AppsRequested?.Invoke(); return; }
         if (Group(e.Id) is { } g) { Activate(g.Windows); return; }
         if (Launch(e.Id)) _window?.Bounce(e.Id);
     }
@@ -229,9 +234,16 @@ internal sealed unsafe partial class DockController : IDisposable
 
     // ---- Menüler ----
 
+    /// <summary>Dock'taki Uygulamalar öğesine tıklandı (Spotlight'ın uygulama ızgarası açılır).</summary>
+    public event Action? AppsRequested;
+
+    /// <summary>Dock ve Spotlight aynı ikon çözücüyü paylaşır (Tahoe ikon klasörü, çıkarılan Windows ikonları).</summary>
+    public DockIcons Icons => _icons;
+
     private void OnContext(DockEntry? e, System.Drawing.Point anchor)
     {
         if (_window is null) return;
+        if (e?.Id == DockIconNames.AppsId) return; // kabuğun kendi öğesi: menüsü yok
         var cfg = _host.Config;
         var items = new List<MenuItem>();
         if (e is null)

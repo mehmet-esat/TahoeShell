@@ -42,8 +42,17 @@ internal sealed unsafe class IconVisual : IDisposable
     public IconVisual(ShellHost host, Glyphs.Glyph glyph, Rgba color, Vector2 sizeDip)
         : this(host, glyph, null, default, sizeDip, color) { }
 
+    /// <summary>Görsel dosyası (PNG/ICO/JPEG) ya da renkleri kendi içinde olan SVG.</summary>
     public IconVisual(ShellHost host, string imagePath, Vector2 sizeDip)
-        : this(host, null, imagePath, default, sizeDip, default) { }
+        : this(host, SvgFile(imagePath, sizeDip), SvgFile(imagePath, sizeDip) is null ? imagePath : null, default, sizeDip,
+            new Rgba(255, 255, 255, 255)) { }
+
+    private static Glyphs.Glyph? SvgFile(string path, Vector2 sizeDip)
+    {
+        if (!path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return null;
+        try { return new Glyphs.Glyph(File.ReadAllText(path), sizeDip.X, sizeDip.Y); }
+        catch (IOException) { return null; }
+    }
 
     /// <summary>Bellekteki kodlanmış görsel (PNG/JPEG; şu an çalan kapağı).</summary>
     public IconVisual(ShellHost host, ReadOnlyMemory<byte> encodedImage, Vector2 sizeDip)

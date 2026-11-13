@@ -99,6 +99,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
         _network = new IconVisual(host, Glyphs.Ethernet, default);
         AddIcon(_right, "network", _network, recolor: true);
         AddIcon(_right, "volume", new IconVisual(host, Glyphs.Volume, default), recolor: true);
+        // Tahoe'daki gibi denetim merkezinin solunda büyüteç (Spotlight).
+        AddIcon(_right, "spotlight", new IconVisual(host, Glyphs.Search, default, new System.Numerics.Vector2(16)), recolor: true);
         AddIcon(_right, "cc", new IconVisual(host, Glyphs.ControlCenter, default), recolor: true);
         _clock = AddText(_right, "clock", ClockFormat.Format(DateTime.Now), FontWeight.Regular);
 
