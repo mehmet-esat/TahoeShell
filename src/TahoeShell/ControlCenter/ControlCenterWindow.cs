@@ -89,7 +89,8 @@ internal sealed class ControlCenterMain : PanelElement
         _services = services;
         _window = window;
 
-        _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network), chevron: true);
+        // Ok yok (macOS Tahoe'daki gibi): dar sütunda "Ethernet" kesiliyordu; kutuya tıklamak yine ayrıntıyı açar.
+        _network = new Tile(host, Glyphs.Ethernet, "Ağ", "", false, ToggleWifi, () => window.ShowView(CcView.Network));
         services.Media.Activate();
         _nowPlaying = new NowPlayingTile(host, services.Media);
         // Okun yeri yok: dar sütunda "Bluetooth" kesiliyordu (taslakta da ok yok).

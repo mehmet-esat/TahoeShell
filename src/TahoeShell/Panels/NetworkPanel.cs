@@ -27,8 +27,9 @@ internal sealed class NetworkPanel : PanelStack
         _ctx = ctx;
         net.Changed += OnChanged;
         net.NetworksChanged += OnNetworksChanged;
-        Build();
+        // Tarama önce başlar ki ilk kurulum "Ağ bulunamadı" yerine "Ağlar aranıyor…" göstersin.
         Rescan();
+        Build();
     }
 
     public static Glyphs.Glyph GlyphFor(NetworkGlyph g) => g switch
