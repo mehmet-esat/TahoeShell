@@ -98,6 +98,7 @@ internal sealed unsafe partial class DockController : IDisposable
         foreach (var g in groups)
         {
             if (!cfg.PinnedApps.Any(p => DockItems.IdFor(p) == g.Id)) continue;
+            if (!Path.GetFileName(g.ExePath).Equals(g.Id, StringComparison.OrdinalIgnoreCase)) continue; // yardımcı süreç
             if (cfg.AppPaths.TryGetValue(g.Id, out var known) && string.Equals(known, g.ExePath, StringComparison.OrdinalIgnoreCase)) continue;
             cfg.AppPaths[g.Id] = g.ExePath;
             dirty = true;
@@ -108,7 +109,8 @@ internal sealed unsafe partial class DockController : IDisposable
         foreach (var app in DockItems.Merge(cfg.PinnedApps, groups.Select(g => g.Id).ToList()))
         {
             string? path = PathFor(app.Id);
-            var src = _icons.Resolve(app.Id, path);
+            string? iconFrom = KnownApps.For(app.Id)?.IconPath is { } ip && File.Exists(ip) ? ip : path ?? Group(app.Id)?.ExePath;
+            var src = _icons.Resolve(app.Id, iconFrom);
             entries.Add(new DockEntry(DockKind.App, app.Id, src, src.NeedsSquircle, app.Running, app.Pinned, Label(app.Id, path)));
         }
         entries.Add(new DockEntry(DockKind.Separator, "sep", default, false, false, false, ""));
@@ -118,12 +120,25 @@ internal sealed unsafe partial class DockController : IDisposable
 
     private WindowTracker.AppGroup? Group(string id) => _tracker.Groups.FirstOrDefault(g => g.Id == id);
 
+    /// <summary>Uygulamanın exe yolu: çalışan pencerenin süreci, sabitlenmiş tam yol, görülmüş yol, bilinen yer, App Paths.</summary>
     private string? PathFor(string id)
     {
-        if (Group(id) is { } g) return g.ExePath;
+        if (Group(id) is { } g && Path.GetFileName(g.ExePath).Equals(id, StringComparison.OrdinalIgnoreCase)) return g.ExePath;
         var pinned = _host.Config.PinnedApps.FirstOrDefault(p => DockItems.IdFor(p) == id);
         if (pinned != null && Path.IsPathRooted(pinned) && File.Exists(pinned)) return pinned;
-        return _host.Config.AppPaths.TryGetValue(id, out var p2) && File.Exists(p2) ? p2 : null;
+        if (_host.Config.AppPaths.TryGetValue(id, out var seen) && File.Exists(seen)) return seen;
+        if (KnownApps.For(id)?.Paths.FirstOrDefault(File.Exists) is { } known) return known;
+        if (DockItems.IsUri(id)) return null;
+        foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+        {
+            try
+            {
+                using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + id);
+                if (key?.GetValue(null) is string p && File.Exists(p.Trim('"'))) return p.Trim('"');
+            }
+            catch (Exception) { }
+        }
+        return null;
     }
 
     private string Label(string id, string? path)
@@ -182,6 +197,7 @@ internal sealed unsafe partial class DockController : IDisposable
     private bool Launch(string id)
     {
         if (DockItems.IsUri(id)) return Start(id, null);
+        if (KnownApps.For(id) is { LaunchPath: { } lp } k && File.Exists(lp)) return Start(lp, k.LaunchArgs);
         string? path = PathFor(id);
         if (path != null) return Start(path, null);
         return Start(id, null); // App Paths (ör. chrome.exe)

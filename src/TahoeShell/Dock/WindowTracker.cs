@@ -122,7 +122,7 @@ internal sealed unsafe partial class WindowTracker : IDisposable
             }
             if (path == null) continue;
             live.Add(pid);
-            string id = DockItems.IdFor(path);
+            string id = KnownApps.CanonicalId(DockItems.IdFor(path));
             if (!byId.TryGetValue(id, out var g)) byId[id] = g = (path, []);
             g.Windows.Add(h);
         }

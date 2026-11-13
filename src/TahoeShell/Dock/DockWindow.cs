@@ -390,9 +390,9 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     private void SetHoverIndex(int i)
     {
         if (i == _hoverIndex && _label != null) return;
-        _hoverIndex = i;
         HideLabel();
-        if (i < 0) return;
+        _hoverIndex = i;
+        if (i < 0 || Menus.MenuWindow.IsOpen) return; // sağ tık menüsü açıkken etiket menünün üstüne binmesin
         var it = _items[i];
         float s = Scale;
         float iconsBottom = WinH - DockMetrics.BottomGap - DockMetrics.PadY;

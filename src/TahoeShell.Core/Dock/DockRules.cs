@@ -173,3 +173,33 @@ public sealed class DockEdgeDwell
         return monitor;
     }
 }
+
+/// <param name="Paths">Exe adayları (ortam değişkenleri açılmış).</param>
+/// <param name="LaunchPath">Başlatma farklıysa (Discord: Squirrel güncelleyicisi).</param>
+public sealed record KnownApp(IReadOnlyList<string> Paths, string? LaunchPath = null, string? LaunchArgs = null, string? IconPath = null);
+
+/// <summary>
+/// Varsayılan sabitlenmiş uygulamaların yerleri (çalışmıyorken ikon ve başlatma için) ve pencereleri yardımcı bir
+/// süreçte olan uygulamalar (Steam'in penceresi steamwebhelper.exe'de).
+/// </summary>
+public static class KnownApps
+{
+    private static readonly Dictionary<string, string> Aliases = new() { ["steamwebhelper.exe"] = "steam.exe" };
+
+    public static string CanonicalId(string id) => Aliases.GetValueOrDefault(id, id);
+
+    public static KnownApp? For(string id)
+    {
+        static string E(string s) => Environment.ExpandEnvironmentVariables(s);
+        return id switch
+        {
+            "explorer.exe" => new([E(@"%WINDIR%\explorer.exe")]),
+            "chrome.exe" => new([E(@"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+                E(@"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"), E(@"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe")]),
+            "steam.exe" => new([E(@"%ProgramFiles(x86)%\Steam\steam.exe"), E(@"%ProgramFiles%\Steam\steam.exe")]),
+            "code.exe" => new([E(@"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"), E(@"%ProgramFiles%\Microsoft VS Code\Code.exe")]),
+            "discord.exe" => new([], E(@"%LOCALAPPDATA%\Discord\Update.exe"), "--processStart Discord.exe", E(@"%LOCALAPPDATA%\Discord\app.ico")),
+            _ => null,
+        };
+    }
+}

@@ -106,3 +106,31 @@ public class DockTests
         Assert.Equal(1, d.Update(1, true, 1750, 2));
     }
 }
+
+public class KnownAppsTests
+{
+    [Fact]
+    public void Helper_processes_map_to_their_app()
+    {
+        Assert.Equal("steam.exe", KnownApps.CanonicalId("steamwebhelper.exe"));
+        Assert.Equal("chrome.exe", KnownApps.CanonicalId("chrome.exe"));
+    }
+
+    [Fact]
+    public void Discord_launches_through_updater_with_icon()
+    {
+        var d = KnownApps.For("discord.exe")!;
+        Assert.EndsWith(@"Discord\Update.exe", d.LaunchPath);
+        Assert.Equal("--processStart Discord.exe", d.LaunchArgs);
+        Assert.EndsWith(@"Discord\app.ico", d.IconPath);
+        Assert.DoesNotContain('%', d.LaunchPath);
+    }
+
+    [Fact]
+    public void Default_pins_have_candidate_paths()
+    {
+        foreach (var id in new[] { "explorer.exe", "chrome.exe", "steam.exe", "code.exe" })
+            Assert.NotEmpty(KnownApps.For(id)!.Paths);
+        Assert.Null(KnownApps.For("notepad.exe"));
+    }
+}
