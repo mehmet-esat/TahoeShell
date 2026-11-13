@@ -23,8 +23,13 @@ internal static class Program
             return Dev.Spike1b2.Run(spikeArgs.Length > 1 ? spikeArgs[1] : null, DataDir);
 #endif
 
-        if (args is [("--spotlight" or "--apps" or "--notifications") and var command])
-            return SendCommand(command switch { "--apps" => 2, "--notifications" => 3, _ => 1 });
+        if (args is [("--spotlight" or "--apps" or "--notifications" or "--switcher" or "--switcher-next" or "--switcher-cancel"
+                or "--mission") and var command])
+            return SendCommand(command switch
+            {
+                "--apps" => 2, "--notifications" => 3, "--switcher" => 4, "--switcher-next" => 5, "--switcher-cancel" => 6,
+                "--mission" => 7, _ => 1,
+            });
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
@@ -64,6 +69,7 @@ internal static class Program
             using var trayUi = tray != null ? new MenuBar.TrayController(host, menuBars, tray) : null;
             using var dock = new Dock.DockController(host, menuBars, DataDir);
             using var spotlight = new Spotlight.SpotlightController(host, menuBars, dock);
+            using var switcher = new Switcher.SwitcherController(host, menuBars, dock);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

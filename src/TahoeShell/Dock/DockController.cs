@@ -240,6 +240,12 @@ internal sealed unsafe partial class DockController : IDisposable
     /// <summary>Dock ve Spotlight aynı ikon çözücüyü paylaşır (Tahoe ikon klasörü, çıkarılan Windows ikonları).</summary>
     public DockIcons Icons => _icons;
 
+    /// <summary>Çalışan uygulamalar ve pencereleri (uygulama değiştirici, Mission Control).</summary>
+    public WindowTracker Tracker => _tracker;
+
+    /// <summary>Uygulamanın tüm pencerelerini öne getirir (küçültülmüşse geri açar).</summary>
+    public static void ActivateWindows(IReadOnlyList<nint> windows) => Activate(windows);
+
     private void OnContext(DockEntry? e, System.Drawing.Point anchor)
     {
         if (_window is null) return;
