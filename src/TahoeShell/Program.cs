@@ -15,6 +15,8 @@ internal static class Program
     {
         if (args is ["--watchdog", var pidText] && int.TryParse(pidText, out int pid))
             return Watchdog(pid);
+        if (args is ["--spike1c", var spikeMode])
+            return Dev.Spike1c.Run(spikeMode, DataDir);
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
@@ -48,6 +50,8 @@ internal static class Program
             host.Exiting += Restore;
             using var menuBars = new MenuBar.MenuBarManager(host);
             using var menus = new MenuBar.MenuBarController(host, menuBars);
+            using var services = new Services.SystemServices(host);
+            using var panels = new Panels.PanelController(host, menuBars, services);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

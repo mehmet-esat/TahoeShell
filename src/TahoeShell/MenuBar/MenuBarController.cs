@@ -1,4 +1,4 @@
-using TahoeShell.Core.Menus;
+﻿using TahoeShell.Core.Menus;
 using TahoeShell.Hosting;
 using TahoeShell.Menus;
 using Windows.Win32.Foundation;
@@ -77,7 +77,8 @@ internal sealed class MenuBarController : IDisposable
     private void Open(MenuBarWindow bar, string id, System.Drawing.Point anchor)
     {
         var items = MenuCommands.For(id, _host, _bars.Foreground.AppDisplayName, _target, Confirm(bar, anchor));
-        if (items is null) return; // Wi‑Fi, ses, denetim merkezi, saat: 1c'de
+        if (items is null) return; // ağ, ses, denetim merkezi: PanelController; saat: 2. aşama
+        Panels.PanelWindow.CloseAll(restoreFocus: false); // panel ile menü aynı anda açık olmaz
         _openBar?.SetHighlighted(null);
         _openBar = bar;
         _openId = id;

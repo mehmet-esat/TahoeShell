@@ -85,3 +85,47 @@ Ortam kararı (kullanıcı, 2026-11-12): Windows görev çubuğu Ayarlar'dan **a
 | Menüler arası geçiş | ← / → ve başlık üzerine gelme (`assets/menu-gecis.png`) |
 | Tam ekran | Ana monitörü kaplayan pencere → o çubuk gizlendi, alan bırakıldı (ust=0), ikinci monitör etkilenmedi; kapanınca geri geldi |
 | RAM (AOT, iki çubuk + bir menü açılıp kapandı, 30 sn boşta) | Ana **21,1 MB**, bekçi **3,4 MB**, CPU **%0**, AOT uyarısı 0 |
+
+## 1c spike — sistem API'leri (2026-11-12)
+
+Komut: `TahoeShell.exe --spike1c <winrt|audio|policyconfig|ddc|ddcset|focus|focusset>` (sonuç `%APPDATA%\TahoeShell\spike1c.txt`). Hem Debug hem AOT yayında çalıştırıldı; AOT/trim uyarısı **0**.
+
+| Konu | Sonuç |
+|---|---|
+| `Radio` erişimi | İzinli. İki radyo var: Wi‑Fi **kapalı**, Bluetooth **kapalı** (bilgisayar kabloyla bağlı). |
+| Wi‑Fi | `WiFiAdapter` erişimi izinli, 1 bağdaştırıcı; radyo kapalıyken tarama 0 ağ, bağlı profil yok. |
+| Şu an çalan (GSMTC) | Çalışıyor: Chrome oturumu, başlık/sanatçı, kapak var, durum Playing. |
+| Bluetooth eşleşmiş cihazlar | 0 klasik, 0 LE. `DeviceInformation.FindAllAsync(selector, additionalProperties)` CsWinRT'de `IIterable<string>` CCW'si oluşturamadığı için hata veriyor → ek özellik geçilmez; bağlantı durumu `BluetoothDevice/BluetoothLEDevice.ConnectionStatus` ile okunur. |
+| Core Audio + `[GeneratedComInterface]` | Çalışıyor (AOT dahil). Çıkışlar: Dijital Çıkış (ff 8), SAMSUNG (ff 9), Q27G42XNE (ff 9), **Hoparlör** (ff 1, varsayılan). `DeviceDesc` hepsinde benzersiz. |
+| `IPolicyConfig` | **Çalışıyor:** varsayılan Dijital Çıkış'a geçti ve geri alındı (kullanıcı izniyle). |
+| DDC/CI | Monitörlerden biri destekliyor (0–100, şimdi 35, okuma ~60 ms, yazma ~56 ms, yazma doğrulandı); diğeri `0xC0262582` (DDC/CI yok ya da kapalı). |
+| Odak | `FocusSessionManager.IsSupported = true`, okuma çalışıyor, ama `TryStartFocusSession` **"Feature com.microsoft.windows.focussessionmanager.1 is not available"** (Sınırlı Erişim Özelliği, kilit belirteci gerekir). WNF sessiz saat durumu bu yapıda yok (`0xC0000034`). |
+| BT ses bağlan/kopar | **Denenemedi** — eşleşmiş Bluetooth cihazı yok. |
+
+**Kararlar (plan Task 1 tablosu):**
+
+| Konu | Seçilen yol |
+|---|---|
+| Odak | **Yedek:** kutu durum göstermez, tıklayınca `ms-settings:notifications` açar. |
+| IPolicyConfig | Çıkış listesi tıklanınca ses o cihaza geçer. |
+| DDC/CI | Kaydırıcı yalnızca destekleyen monitörü sürer; hiçbiri desteklemezse satır gizli. |
+| BT ses bağlan/kopar | **Yedek:** satıra tıklayınca `ms-settings:bluetooth` açılır (KS oneshot denenemediği için körlemesine yazılmadı). |
+| Wi‑Fi tarama | Çalışıyor; radyo kapalıyken "Wi‑Fi kapalı", erişim reddinde konum izni satırı. |
+
+## 1c doğrulama — denetim merkezi, ağ ve ses panelleri (2026-11-13)
+
+Ekran görüntüleri: `assets/1c-denetim-merkezi.png`, `assets/1c-su-an-calan.png`, `assets/1c-bluetooth-ayrinti.png`.
+
+**Genel:** `dotnet test` 114/114; AOT yayın uyarısız. İki monitör, iki çubuk; ağ paneli, ses paneli ve denetim merkezi birer kez açılıp kapandıktan sonra 30 sn boşta ana süreç **26,1 MB** + bekçi 3,5 MB, CPU **%0**. `error.log` boş.
+
+**Gerçek etkisiyle denenen kontroller:** ses kaydırıcısı ve tekerlek, ses çıkışı değiştirme (geri alındı), Wi‑Fi radyosu, kilitli ağa tıklayınca Windows Wi‑Fi paneli, karanlık mod (geri alındı), ekran görüntüsü aracı, uçak modu (izinle, geri alındı), şu an çalan oynat/duraklat (Chrome/YouTube), ekran parlaklığı (DDC 35→60→35), Bluetooth radyosu (aç/kapat). Odak kutusu bildirim ayarlarını açar (yedek yol).
+
+| Review Focus | Sonuç |
+|---|---|
+| 1. Wi‑Fi kartı yok / konum izni kapalı | **Denenmedi** (kart var, izin açık). Radyo kapalıyken "Wi‑Fi kapalı" satırı görüldü, dönen gösterge yok. |
+| 2. Varsayılan ses cihazı dışarıdan değişir | **Geçti** — panel açıkken Windows ayarından değiştirildi, liste anında güncellendi, hata yok. |
+| 3. DDC/CI desteklemeyen monitör | **Geçti** — ikinci monitör DDC'yi desteklemiyor (`0xC0262582`); kaydırıcı birinciyi sürdü, hızlı sürüklemede (1 sn'de 60 hareket) arayüz takılmadı. |
+| 4. Art arda hızlı tıklama | **Geçti** (Bluetooth anahtarı: ikinci tıklama yok sayıldı, son durum gerçek durumla aynı). Gözlem: Task 6'da yeni açılan panelde ilk tıklama iki kez kayboldu (Wi‑Fi anahtarı, uçak modu), yeniden üretilemedi. |
+| 5. Panel açıkken tema / monitör düzeni / Explorer | Tema: **geçti** (denetim merkezi açıkken karanlık mod değişti, anında uygulandı). Monitör düzeni değişimi ve Explorer yeniden başlaması panel açıkken **denenmedi** (menülerle aynı yol 1b'de denendi). |
+
+**Denenmedi:** şarkı ileri/geri (kullanıcının çalma sırasını değiştirir) ve şarkı değişince güncelleme, oturum yokken "Çalan bir şey yok", kayıtlı Wi‑Fi ağına bağlanma, kablo çıkınca Wi‑Fi simgesi, eşleşmiş Bluetooth cihaz listesi (bu bilgisayarda eşleşmiş cihaz yok).

@@ -115,7 +115,7 @@ internal sealed class MenuWindow : SurfaceWindow
         _current = menu;
         PInvoke.ShowWindow(menu.Handle, SHOW_WINDOW_CMD.SW_SHOW);
         // Odak alamayan menü takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
-        if (!PInvoke.SetForegroundWindow(menu.Handle))
+        if (!Foreground.TryActivate(menu.Handle))
         {
             host.LogError(new InvalidOperationException("Menü odağı alamadı (ön plan kilidi); kapatıldı."));
             menu.Close(restoreFocus: false);

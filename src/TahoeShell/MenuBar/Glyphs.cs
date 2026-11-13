@@ -1,4 +1,4 @@
-namespace TahoeShell.MenuBar;
+﻿namespace TahoeShell.MenuBar;
 
 /// <summary>
 /// Menü çubuğu simgeleri: onaylı taslaktaki (docs/superpowers/specs/assets/temel-asama-taslak.html, .mb)
@@ -23,4 +23,48 @@ internal static class Glyphs
     public static readonly Glyph ControlCenter = new(
         """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18"><rect x="2" y="2" width="20" height="6" rx="3" fill="none" stroke="{c}" stroke-width="1.8"/><circle cx="17" cy="5" r="2" fill="{c}"/><rect x="2" y="10" width="20" height="6" rx="3" fill="none" stroke="{c}" stroke-width="1.8"/><circle cx="7" cy="13" r="2" fill="{c}"/></svg>""",
         18.7f, 14);
+
+    // ---- 1c: ağ simgesi bağlantıya göre (spec 7.3), panel ve denetim merkezi simgeleri ----
+    // Kaynak: docs/superpowers/specs/assets/1c-paneller-taslak.html (<symbol>) ve koyu-mod-taslak.html (.cc).
+
+    private const string WiFiDot = "M12 15.5a1.8 1.8 0 1 1 0 .01z";
+    private const string WiFiMid = "M5.6 9.4a9 9 0 0 1 12.8 0l-1.6 1.6a6.8 6.8 0 0 0-9.6 0z";
+    private const string WiFiOuter = "M2 5.8a14 14 0 0 1 20 0l-1.6 1.6a11.7 11.7 0 0 0-16.8 0z";
+
+    private static Glyph Bar(string body) => new($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">{body}</svg>""", 18.7f, 14);
+    private static Glyph Square(string body) => new($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{body}</svg>""", 24, 24);
+
+    public static readonly Glyph Ethernet = Bar(
+        """<path fill="{c}" d="M7.5 3.5 2 9l5.5 5.5 1.4-1.4L4.8 9l4.1-4.1zM16.5 3.5 22 9l-5.5 5.5-1.4-1.4L19.2 9l-4.1-4.1z"/><circle fill="{c}" cx="8.8" cy="9" r="1.4"/><circle fill="{c}" cx="12" cy="9" r="1.4"/><circle fill="{c}" cx="15.2" cy="9" r="1.4"/>""");
+    public static readonly Glyph WiFi1 = Bar($$"""<path fill="{c}" d="{{WiFiDot}}"/><path fill="{c}" opacity="0.3" d="{{WiFiMid}}{{WiFiOuter}}"/>""");
+    public static readonly Glyph WiFi2 = Bar($$"""<path fill="{c}" d="{{WiFiDot}}{{WiFiMid}}"/><path fill="{c}" opacity="0.3" d="{{WiFiOuter}}"/>""");
+    public static readonly Glyph WiFiDisconnected = Bar($$"""<path fill="{c}" opacity="0.35" d="{{WiFiDot}}{{WiFiMid}}{{WiFiOuter}}"/>""");
+    public static readonly Glyph WiFiOff = Bar($$"""<path fill="{c}" opacity="0.35" d="{{WiFiDot}}{{WiFiMid}}{{WiFiOuter}}"/><path stroke="{c}" stroke-width="2" stroke-linecap="round" d="M3 1.5 21 16.5"/>""");
+
+    public static readonly Glyph Check = Square("""<path fill="{c}" d="M9.5 16.2 5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/>""");
+    public static readonly Glyph Lock = Square("""<path fill="{c}" d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z"/>""");
+    public static readonly Glyph Chevron = Square("""<path fill="{c}" d="M9 5.5 15.5 12 9 18.5 7.6 17.1 12.7 12 7.6 6.9z"/>""");
+    public static readonly Glyph Back = Square("""<path fill="{c}" d="M15 5.5 8.5 12l6.5 6.5 1.4-1.4L11.3 12l5.1-5.1z"/>""");
+    public static readonly Glyph Spinner = Square("""<circle cx="12" cy="12" r="9" fill="none" stroke="{c}" stroke-opacity="0.25" stroke-width="2.6"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="{c}" stroke-width="2.6" stroke-linecap="round"/>""");
+    public static readonly Glyph Sun = Square("""<circle fill="{c}" cx="12" cy="12" r="4.2"/><path fill="{c}" d="M11 1.5h2v3h-2zM11 19.5h2v3h-2zM1.5 11h3v2h-3zM19.5 11h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zM16.3 17.7l1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/>""");
+    public static readonly Glyph Speaker = Square("""<rect fill="{c}" x="5" y="2" width="14" height="20" rx="3"/>""");
+    public static readonly Glyph Headphones = Square("""<path fill="{c}" d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/>""");
+    public static readonly Glyph Display = Square("""<path fill="{c}" d="M3 4h18v12H3zM9 18h6v2H9z"/>""");
+    public static readonly Glyph Keyboard = Square("""<path fill="{c}" fill-rule="evenodd" d="M2 6h20v12H2zm3 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/>""");
+    public static readonly Glyph Mouse = Square("""<path fill="{c}" fill-rule="evenodd" d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zM11 5h2v4h-2z"/>""");
+    public static readonly Glyph Phone = Square("""<path fill="{c}" fill-rule="evenodd" d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v17A1.5 1.5 0 0 1 17 22H7a1.5 1.5 0 0 1-1.5-1.5v-17A1.5 1.5 0 0 1 7 2zm3 16.5h4v1.5h-4z"/>""");
+    public static readonly Glyph Bluetooth = Square("""<path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="{c}" stroke-width="2.2"/>""");
+    public static readonly Glyph Airplane = Square("""<path fill="{c}" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>""");
+    public static readonly Glyph Moon = Square("""<path fill="{c}" d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/>""");
+    public static readonly Glyph DarkMode = Square("""<path fill="{c}" d="M12 2a10 10 0 1 0 0 20zM12 4.5v15a7.5 7.5 0 0 1 0-15"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="{c}" stroke-width="1.6"/>""");
+    public static readonly Glyph Screenshot = Square("""<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke="{c}" stroke-width="2" fill="none"/><circle fill="{c}" cx="12" cy="12" r="3"/>""");
+    public static readonly Glyph Previous = Square("""<path fill="{c}" d="M11 6v12L3 12zM20 6v12l-8-6z"/>""");
+    public static readonly Glyph Play = Square("""<path fill="{c}" d="M7 4l13 8-13 8z"/>""");
+    public static readonly Glyph Pause = Square("""<path fill="{c}" d="M6 4h4v16H6zM14 4h4v16h-4z"/>""");
+    public static readonly Glyph Next = Square("""<path fill="{c}" d="M13 6v12l8-6zM4 6v12l8-6z"/>""");
+    // Denetim merkezi ince kaydırıcısının uçları (macOS Tahoe: solda dalgasız, sağda dalgalı hoparlör).
+    public static readonly Glyph SpeakerLow = Bar("""<path fill="{c}" d="M3 6h4l5-4v14l-5-4H3z"/>""");
+    // Ses çıkışı düğmesi (Tahoe'daki AirPlay düğmesinin yeri): halkalar ve altta üçgen.
+    public static readonly Glyph AudioOutput = Square("""<path d="M7.5 16.5a6.5 6.5 0 1 1 9 0" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round"/><path d="M9.6 13.6a3.2 3.2 0 1 1 4.8 0" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round"/><path fill="{c}" d="M7.5 21h9L12 15.5z"/>""");
+    public static readonly Glyph SpeakerOff = Bar("""<path fill="{c}" d="M3 6h4l5-4v14l-5-4H3z"/><path stroke="{c}" stroke-width="1.8" stroke-linecap="round" d="M15 6l6 6M21 6l-6 6"/>""");
 }
