@@ -25,6 +25,7 @@ internal sealed unsafe class IconVisual : IDisposable
     private Glyphs.Glyph? _glyph;
     private readonly string? _imagePath;
     private readonly ReadOnlyMemory<byte> _imageBytes;
+    private nint _hIcon;
     private Vector2 _sizeDip;
     private readonly CompositionSurfaceBrush _brush;
     private CompositionDrawingSurface? _surface;
@@ -48,8 +49,18 @@ internal sealed unsafe class IconVisual : IDisposable
     public IconVisual(ShellHost host, ReadOnlyMemory<byte> encodedImage, Vector2 sizeDip)
         : this(host, null, null, encodedImage, sizeDip, default) { }
 
-    private IconVisual(ShellHost host, Glyphs.Glyph? glyph, string? imagePath, ReadOnlyMemory<byte> imageBytes, Vector2 sizeDip, Rgba color)
+    /// <summary>
+    /// Win32 simgesi (tepsi). Tutamacın sahibi çağırandır; görsel yaşadığı sürece geçerli kalmalı (yeniden çizimde okunur).
+    /// </summary>
+    public IconVisual(ShellHost host, nint hIcon, Vector2 sizeDip)
+        : this(host, null, null, default, sizeDip, default, hIcon) { }
+
+    /// <summary>Tepsi simgesinin tutamacını değiştirir (eski tutamaç bundan sonra bırakılabilir).</summary>
+    public nint HIcon { get => _hIcon; set { if (_hIcon != value) { _hIcon = value; Redraw(); } } }
+
+    private IconVisual(ShellHost host, Glyphs.Glyph? glyph, string? imagePath, ReadOnlyMemory<byte> imageBytes, Vector2 sizeDip, Rgba color, nint hIcon = 0)
     {
+        _hIcon = hIcon;
         _host = host;
         _glyph = glyph;
         _imagePath = imagePath;
@@ -135,7 +146,7 @@ internal sealed unsafe class IconVisual : IDisposable
             var t = new D2D_MATRIX_3X2_F { Anonymous = new() { Anonymous1 = new() { m11 = 1, m22 = 1, dx = ox, dy = oy } } };
             ctx->SetTransform(&t);
             if (_glyph != null) DrawSvg(ctx, pw, ph);
-            else if (_imagePath != null || !_imageBytes.IsEmpty) DrawImage(ctx, pw, ph);
+            else if (_imagePath != null || !_imageBytes.IsEmpty || _hIcon != 0) DrawImage(ctx, pw, ph);
         }
         finally
         {
@@ -174,12 +185,19 @@ internal sealed unsafe class IconVisual : IDisposable
         IWICBitmapFrameDecode* frame = null;
         IWICFormatConverter* converter = null;
         ID2D1Bitmap* bitmap = null;
+        IWICBitmap* iconBitmap = null;
         try
         {
             Guid clsid = PInvoke.CLSID_WICImagingFactory;
             Guid iid = IWICImagingFactory.IID_Guid;
             PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&factory).ThrowOnFailure();
-            if (_imagePath != null)
+            IWICBitmapSource* source;
+            if (_hIcon != 0)
+            {
+                factory->CreateBitmapFromHICON((Windows.Win32.UI.WindowsAndMessaging.HICON)_hIcon, &iconBitmap);
+                source = (IWICBitmapSource*)iconBitmap;
+            }
+            else if (_imagePath != null)
             {
                 fixed (char* p = _imagePath)
                     decoder = factory->CreateDecoderFromFilename(p, null, GENERIC_ACCESS_RIGHTS.GENERIC_READ,
@@ -192,10 +210,15 @@ internal sealed unsafe class IconVisual : IDisposable
                 try { decoder = factory->CreateDecoderFromStream(stream, null, WICDecodeOptions.WICDecodeMetadataCacheOnLoad); }
                 finally { stream->Release(); }
             }
-            decoder->GetFrame(0, &frame);
+            if (decoder != null)
+            {
+                decoder->GetFrame(0, &frame);
+                source = (IWICBitmapSource*)frame;
+            }
+            else source = (IWICBitmapSource*)iconBitmap;
             factory->CreateFormatConverter(&converter);
             Guid pbgra = PInvoke.GUID_WICPixelFormat32bppPBGRA;
-            converter->Initialize((IWICBitmapSource*)frame, &pbgra, WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0,
+            converter->Initialize(source, &pbgra, WICBitmapDitherType.WICBitmapDitherTypeNone, null, 0,
                 WICBitmapPaletteType.WICBitmapPaletteTypeCustom);
             ctx->CreateBitmapFromWicBitmap((IWICBitmapSource*)converter, (D2D1_BITMAP_PROPERTIES*)null, &bitmap);
             var dest = new D2D_RECT_F { left = 0, top = 0, right = pw, bottom = ph };
@@ -220,6 +243,7 @@ internal sealed unsafe class IconVisual : IDisposable
         finally
         {
             if (bitmap != null) bitmap->Release();
+            if (iconBitmap != null) iconBitmap->Release();
             if (converter != null) converter->Release();
             if (frame != null) frame->Release();
             if (decoder != null) decoder->Release();

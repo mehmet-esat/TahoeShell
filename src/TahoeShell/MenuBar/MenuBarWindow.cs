@@ -370,6 +370,15 @@ internal sealed class MenuBarWindow : SurfaceWindow
     /// <summary>Fare tekerleği bir öğenin üstünde döndü (ses simgesi: ses düzeyi).</summary>
     public event Action<MenuBarWindow, string, int>? ItemWheel;
 
+    /// <summary>Öğenin alt ortası (ekran pikseli; ipucu baloncuğu).</summary>
+    public bool TryGetItemCenterBottom(string id, out System.Drawing.Point point)
+    {
+        point = default;
+        if (!_hitDip.TryGetValue(id, out var hit)) return false;
+        point = new System.Drawing.Point(Monitor.Bounds.Left + (int)MathF.Round((hit.X + hit.W / 2) * Scale), Bounds.bottom);
+        return true;
+    }
+
     public bool TryGetItemAnchor(string id, out System.Drawing.Point screenBottomLeft)
     {
         screenBottomLeft = default;
@@ -399,6 +408,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
                     _hovered = hit;
                     UpdateHover();
                     if (hit != null) ItemHovered?.Invoke(this, hit);
+                    HoverChanged?.Invoke(this, hit);
                 }
                 return 0;
 
@@ -406,11 +416,19 @@ internal sealed class MenuBarWindow : SurfaceWindow
                 _trackingLeave = false;
                 _hovered = null;
                 UpdateHover();
+                HoverChanged?.Invoke(this, null);
                 return 0;
 
             case PInvoke.WM_LBUTTONDOWN:
+                if (RaiseTrayMouse(l, msg)) return 0;
                 if (HitTest(l) is { } id && TryGetItemAnchor(id, out var anchor))
                     ItemClicked?.Invoke(this, id, anchor);
+                return 0;
+
+            case PInvoke.WM_LBUTTONUP:
+            case PInvoke.WM_RBUTTONDOWN:
+            case PInvoke.WM_RBUTTONUP:
+                RaiseTrayMouse(l, msg);
                 return 0;
 
             case PInvoke.WM_MOUSEWHEEL:
@@ -424,6 +442,95 @@ internal sealed class MenuBarWindow : SurfaceWindow
         }
         handled = false;
         return 0;
+    }
+
+    // ---- Tepsi simgeleri (1b-2) ----
+
+    public const string TrayPrefix = "tray:", TrayMoreId = "tray-more";
+    private const float TrayIconDip = 16;
+    private readonly Dictionary<string, (IconVisual Icon, Entry Entry)> _tray = [];
+    private (IconVisual Icon, Entry Entry)? _trayMore;
+    private string? _lastTrayDown;
+    private long _lastTrayDownTick;
+
+    /// <summary>Tepsi simgesinde fare olayı: kimlik, WM_* mesajı, öğenin alt-sol köşesi (ekran).</summary>
+    public event Action<MenuBarWindow, string, uint, System.Drawing.Point>? TrayMouse;
+
+    /// <summary>Üzerine gelinen öğe değişti (null: hiçbiri); ipucu baloncuğu için.</summary>
+    public event Action<MenuBarWindow, string?>? HoverChanged;
+
+    /// <summary>Tepsi simgelerini soldan sağa verilen sırayla gösterir; <paramref name="hasMore"/> ise solda "»".</summary>
+    public void SetTray(IReadOnlyList<(string Key, nint HIcon)> shown, bool hasMore, bool expanded)
+    {
+        var keep = new HashSet<string>(shown.Select(s => s.Key));
+        foreach (var key in _tray.Keys.Where(k => !keep.Contains(k)).ToList())
+        {
+            var (icon, entry) = _tray[key];
+            _right.Remove(entry);
+            Root.Children.Remove(icon.Visual);
+            _owned.Remove(icon);
+            icon.Dispose();
+            _tray.Remove(key);
+        }
+        if (!hasMore && _trayMore is { } m)
+        {
+            _right.Remove(m.Entry);
+            Root.Children.Remove(m.Icon.Visual);
+            _owned.Remove(m.Icon);
+            m.Icon.Dispose();
+            _trayMore = null;
+        }
+        if (hasMore && _trayMore is null)
+        {
+            var more = new IconVisual(Host, Glyphs.Chevron, default, new Vector2(TrayIconDip));
+            _trayMore = (more, AddTrayEntry(TrayMoreId, more, recolor: true));
+        }
+        if (_trayMore is { } mo) mo.Icon.Glyph = expanded ? Glyphs.Back : Glyphs.Chevron;
+        foreach (var (key, hIcon) in shown)
+        {
+            if (_tray.TryGetValue(key, out var t)) { t.Icon.HIcon = hIcon; continue; }
+            var icon = new IconVisual(Host, hIcon, new Vector2(TrayIconDip));
+            _tray[key] = (icon, AddTrayEntry(TrayPrefix + key, icon, recolor: false));
+        }
+        // Sıra: "»", simgeler (verilen sırayla), sonra sabit sağ öğeler.
+        var fixedRight = _right.Where(e => !e.Id.StartsWith(TrayPrefix) && e.Id != TrayMoreId).ToList();
+        _right.Clear();
+        if (_trayMore is { } mm) _right.Add(mm.Entry);
+        foreach (var (key, _) in shown) _right.Add(_tray[key].Entry);
+        _right.AddRange(fixedRight);
+        Rgba color = _tone == TextTone.Light ? new Rgba(255, 255, 255, 255) : new Rgba(0x1d, 0x1d, 0x1f, 255);
+        _trayMore?.Entry.SetColor(color);
+        Layout();
+    }
+
+    private Entry AddTrayEntry(string id, IconVisual icon, bool recolor)
+    {
+        icon.Scale = Scale;
+        _owned.Add(icon);
+        var entry = new Entry(id, icon.Visual, () => icon.SizeDip, s => icon.Scale = s, recolor ? col => icon.Color = col : _ => { });
+        Root.Children.InsertAtTop(icon.Visual);
+        return entry;
+    }
+
+    private bool RaiseTrayMouse(LPARAM l, uint msg)
+    {
+        if (HitTest(l) is not { } id || !id.StartsWith(TrayPrefix) || !TryGetItemAnchor(id, out var anchor)) return false;
+        if (msg == PInvoke.WM_LBUTTONDOWN)
+        {
+            long now = Environment.TickCount64;
+            if (id == _lastTrayDown && now - _lastTrayDownTick <= PInvoke.GetDoubleClickTime())
+            {
+                msg = 0x0203; // WM_LBUTTONDBLCLK
+                _lastTrayDown = null;
+            }
+            else
+            {
+                _lastTrayDown = id;
+                _lastTrayDownTick = now;
+            }
+        }
+        TrayMouse?.Invoke(this, id[TrayPrefix.Length..], msg, anchor);
+        return true;
     }
 
     /// <summary>Fare bir öğenin üstüne geldi (menü açıkken başka başlığa geçiş için).</summary>
