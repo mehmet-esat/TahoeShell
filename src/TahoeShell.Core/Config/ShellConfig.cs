@@ -18,9 +18,6 @@ public sealed class ShellConfig
 
     public bool AutoHideDock { get; set; }
 
-    /// <summary>Doluysa dock bu monitörde sabit kalır (ör. <c>\\.\DISPLAY2</c>), fareyle başka monitöre geçmez.</summary>
-    public string? DockMonitor { get; set; }
-
     public string? LogoImagePath { get; set; }
 }
 
