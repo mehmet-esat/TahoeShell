@@ -103,6 +103,8 @@ public class MenuBarLogicTests
         // Çubuk yer bırakınca büyütülmüş pencereler monitörü kaplar; tam ekran sanılırsa çubuk hiç geri gelmez.
         var mon = new Rect(0, 0, 2560, 1440);
         Assert.False(FullscreenRule.IsFullscreen(new(-8, -8, 2568, 1448), mon, false, isMaximized: true));
+        // Büyütülmüşken F11 (Electron/Chrome): büyütülmüş bayrağı kalır ama tam monitör boyutu → tam ekran.
+        Assert.True(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, false, isMaximized: true));
     }
 
     [Fact]

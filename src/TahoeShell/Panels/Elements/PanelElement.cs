@@ -81,6 +81,14 @@ internal sealed class RoundRect : IDisposable
     {
         _geometry = c.CreateRoundedRectangleGeometry();
         _brush = c.CreateColorBrush();
+        // Renk değişimleri (aç/kapa dairesi, satır vurgusu, hover) bir anda değil 150 ms'de geçer (macOS gibi).
+        var anim = c.CreateColorKeyFrameAnimation();
+        anim.Target = "Color";
+        anim.InsertExpressionKeyFrame(1, "this.FinalValue");
+        anim.Duration = TimeSpan.FromMilliseconds(150);
+        var implicitAnims = c.CreateImplicitAnimationCollection();
+        implicitAnims["Color"] = anim;
+        _brush.ImplicitAnimations = implicitAnims;
         var shape = c.CreateSpriteShape(_geometry);
         shape.FillBrush = _brush;
         Visual = c.CreateShapeVisual();

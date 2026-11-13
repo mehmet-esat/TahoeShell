@@ -40,8 +40,10 @@ public sealed record DockLayoutResult(IReadOnlyList<DockSlot> Slots, float Width
 public static class DockLayout
 {
     /// <param name="mouseX">İmlecin büyümesiz düzendeki x'i (hap solundan); null: üzerinde değil.</param>
-    public static DockLayoutResult Arrange(IReadOnlyList<bool> isSeparator, float? mouseX, bool magnify)
+    /// <param name="amount">Büyümenin ne kadarı uygulanıyor (0–1): fare girip çıkarken yumuşak geçiş için.</param>
+    public static DockLayoutResult Arrange(IReadOnlyList<bool> isSeparator, float? mouseX, bool magnify, float amount = 1)
     {
+        float max = 1 + (DockMetrics.MaxScale - 1) * Math.Clamp(amount, 0, 1);
         var slots = new DockSlot[isSeparator.Count];
         float x = DockMetrics.PadX;
         for (int i = 0; i < isSeparator.Count; i++)
@@ -51,7 +53,7 @@ public static class DockLayout
             if (!isSeparator[i] && magnify && mouseX is { } m)
             {
                 float center = RestCenter(isSeparator, i);
-                size = rest * DockMagnify.Scale(m - center, DockMetrics.Range, DockMetrics.MaxScale);
+                size = rest * DockMagnify.Scale(m - center, DockMetrics.Range, max);
             }
             slots[i] = new DockSlot(x, size);
             x += size + (i < isSeparator.Count - 1 ? DockMetrics.Gap : 0);

@@ -146,6 +146,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _files.Refresh();
 
         Rebuild();
+        AnimateIn();
         PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_SHOW);
         _shown = true;
         if (!Foreground.TryActivate(Handle))
@@ -836,17 +837,55 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
 
     protected override void OnDpiChanged(float scale) => Rebuild();
 
+    /// <summary>Açılış: arama kapsülünün ortasından 0,96 → 1 büyüyerek ve solarak (180 ms).</summary>
+    private void AnimateIn()
+    {
+        var c = Host.Compositor;
+        float s = Scale;
+        Root.CenterPoint = new Vector3((Margin + PanelW / 2) * s, (Margin + FieldH / 2) * s, 0);
+        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.2f, 1.1f), new Vector2(0.4f, 1f));
+        var scale = c.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0, new Vector3(0.96f, 0.96f, 1));
+        scale.InsertKeyFrame(1, Vector3.One, ease);
+        scale.Duration = TimeSpan.FromMilliseconds(180);
+        var opacity = c.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 0);
+        opacity.InsertKeyFrame(1, 1, c.CreateLinearEasingFunction());
+        opacity.Duration = TimeSpan.FromMilliseconds(120);
+        Root.StartAnimation("Scale", scale);
+        Root.StartAnimation("Opacity", opacity);
+    }
+
     public void Close(bool restoreFocus)
     {
         if (_closing) return;
         _closing = true;
         if (restoreFocus && !_previousForeground.IsNull) PInvoke.SetForegroundWindow(_previousForeground);
-        Dispose();
         Closed?.Invoke();
+        // Kapanış: 120 ms solarak; bu sürede girdi almaz, sonra bırakılır.
+        PInvoke.EnableWindow(Handle, false);
+        var c = Host.Compositor;
+        var opacity = c.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(1, 0, c.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(1f, 1f)));
+        opacity.Duration = TimeSpan.FromMilliseconds(120);
+        Root.StartAnimation("Opacity", opacity);
+        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(130);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            try { Dispose(); }
+            catch (Exception e) { Host.LogError(e); }
+        };
+        timer.Start();
     }
+
+    private bool _disposed;
 
     public override void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _closing = true;
         _blink.Stop();
         _apps.Changed -= OnSourcesChanged;

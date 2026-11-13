@@ -170,3 +170,4 @@ GetDoubleClickTime
 WM_RBUTTONDOWN
 AllowSetForegroundWindow
 ChangeWindowMessageFilterEx
+EnableWindow

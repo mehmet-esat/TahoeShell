@@ -145,7 +145,11 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
                 continue;
             }
             if (it != null) { Root.Children.Remove(it.Wrapper); it.Dispose(); }
-            next.Add(Create(e));
+            var created = Create(e);
+            // Yeni ikon (uygulama açıldı) bir anda belirmesin: 220 ms'de solarak ve hafif büyüyerek gelir.
+            // İlk kurulumda (dock boşken) animasyon yok.
+            if (_items.Count > 0) FadeIn(created.Wrapper);
+            next.Add(created);
         }
         foreach (var it in old.Values) { Root.Children.Remove(it.Wrapper); it.Dispose(); }
         _items.Clear();
@@ -153,6 +157,16 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         foreach (var it in _items) if (it.Wrapper.Parent is null) Root.Children.InsertAtTop(it.Wrapper);
         Recolor();
         Place();
+    }
+
+    private void FadeIn(Windows.UI.Composition.Visual v)
+    {
+        var c = Host.Compositor;
+        var opacity = c.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 0);
+        opacity.InsertKeyFrame(1, 1, c.CreateCubicBezierEasingFunction(new Vector2(0.2f, 0f), new Vector2(0.2f, 1f)));
+        opacity.Duration = TimeSpan.FromMilliseconds(220);
+        v.StartAnimation("Opacity", opacity);
     }
 
     private Item Create(DockEntry e)
@@ -252,7 +266,50 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     // ---- Yerleşim ----
 
     private DockLayoutResult Arrange(float? mouseRest) =>
-        DockLayout.Arrange(_items.Select(i => i.Entry.Kind == DockKind.Separator).ToList(), mouseRest, _magnify);
+        DockLayout.Arrange(_items.Select(i => i.Entry.Kind == DockKind.Separator).ToList(), mouseRest, _magnify, _amount);
+
+    // ---- Büyütmenin yumuşak girişi/çıkışı (macOS: büyüme bir anda değil ~0,15 sn'de gelir ve gider) ----
+
+    private const float GrowMs = 140, ShrinkMs = 200;
+    private float _amount, _amountFrom, _amountTarget;
+    private long _amountStart;
+    private Windows.System.DispatcherQueueTimer? _amountTimer;
+
+    private void AnimateAmount(float target)
+    {
+        if (!_magnify) { _amount = target; return; }
+        _amountFrom = _amount;
+        _amountTarget = target;
+        _amountStart = Environment.TickCount64;
+        if (_amountTimer is null)
+        {
+            _amountTimer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _amountTimer.Interval = TimeSpan.FromMilliseconds(8);
+            _amountTimer.Tick += (_, _) =>
+            {
+                try { StepAmount(); }
+                catch (Exception e) { Host.LogError(e); _amountTimer?.Stop(); }
+            };
+        }
+        _amountTimer.Start();
+    }
+
+    private void StepAmount()
+    {
+        float dur = _amountTarget > _amountFrom ? GrowMs : ShrinkMs;
+        float t = Math.Min(1, (Environment.TickCount64 - _amountStart) / dur);
+        float e = 1 - MathF.Pow(1 - t, 3); // ease-out
+        _amount = _amountFrom + (_amountTarget - _amountFrom) * e;
+        if (t >= 1)
+        {
+            _amount = _amountTarget;
+            _amountTimer?.Stop();
+            if (_amountTarget == 0 && !_hover) FinishLeave();
+            else Layout();
+            return;
+        }
+        Layout();
+    }
 
     /// <summary>Pencereyi monitörün altına, geçerli yüksekliğe göre yerleştirir.</summary>
     private void Place()
@@ -271,7 +328,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     {
         float s = Scale, winH = WinH;
         var rest = Arrange(null);
-        var cur = Arrange(_hover ? _mouseRest : null);
+        var cur = Arrange(_mouseRest);
         _pillLeft = (_winW - cur.Width) / 2;
         float pillTop = winH - DockMetrics.BottomGap - DockMetrics.Height;
         float iconsBottom = winH - DockMetrics.BottomGap - DockMetrics.PadY;
@@ -357,6 +414,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
                     float oldH = RestHeight;
                     Place();
                     p.Y += WinH - oldH; // pencere yukarı büyüdü: istemci y kaydı
+                    AnimateAmount(1);
                 }
                 _mouseRest = MouseRest(p.X);
                 Layout();
@@ -419,6 +477,14 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         HideLabel();
         if (!_hover) return;
         _hover = false;
+        // İkonlar son fare konumunda yumuşakça küçülür; bitince durağan düzene geçilir.
+        if (_magnify && _amount > 0) { AnimateAmount(0); return; }
+        FinishLeave();
+    }
+
+    private void FinishLeave()
+    {
+        _amount = 0;
         _mouseRest = null;
         SetRender(DockMetrics.Icon); // durağan: tam boyutta, keskin
         Place();
@@ -561,6 +627,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     public override void Dispose()
     {
         _hideTimer.Stop();
+        _amountTimer?.Stop();
         Host.ThemeChanged -= Recolor;
         HideLabel();
         _appBar.Dispose();

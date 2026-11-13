@@ -35,9 +35,10 @@ internal sealed class PanelController : IDisposable
         // "TahoeShell.exe --notifications": etkin menü çubuğunda bildirim merkezi.
         host.CommandReceived += code =>
         {
-            if (code != 3) return;
+            string? id = code switch { 3 => "clock", 8 => "cc", 9 => "network", 10 => "volume", _ => null };
+            if (id is null) return;
             var bar = _bars.Bars.FirstOrDefault(b => b.IsActive) ?? _bars.Bars.FirstOrDefault();
-            if (bar != null) OnItemClicked(bar, "clock", default);
+            if (bar != null) OnItemClicked(bar, id, default);
         };
     }
 

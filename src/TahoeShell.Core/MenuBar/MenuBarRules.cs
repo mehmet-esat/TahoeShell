@@ -135,11 +135,20 @@ public static class AppName
 public static class FullscreenRule
 {
     /// <summary>
-    /// Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil), masaüstü/kabuk değilse ve büyütülmüş
-    /// (maximize) değilse. Büyütülmüş pencereler sayılmaz: çubuk yer bırakınca onlar da monitörü kaplar.
+    /// Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil) ve masaüstü/kabuk değilse. Büyütülmüş
+    /// (maximize) pencere yalnızca monitörle birebir aynı boyuttaysa sayılır: normal büyütülmüş pencere kenarlık
+    /// kadar (≈8 px) taşar ve çubuk yer bırakınca monitörü kaplar; ama büyütülmüşken F11'e basılan pencere
+    /// (Electron, tarayıcılar) büyütülmüş bayrağını korur ve tam olarak monitör boyutuna gelir.
     /// </summary>
-    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell, bool isMaximized = false) =>
-        !isDesktopOrShell && !isMaximized &&
-        window.Left <= monitor.Left && window.Top <= monitor.Top &&
-        window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell, bool isMaximized = false)
+    {
+        if (isDesktopOrShell) return false;
+        bool covers = window.Left <= monitor.Left && window.Top <= monitor.Top &&
+                      window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+        if (!covers) return false;
+        if (!isMaximized) return true;
+        const int tol = 1;
+        return Math.Abs(window.Left - monitor.Left) <= tol && Math.Abs(window.Top - monitor.Top) <= tol &&
+               Math.Abs(window.Right - monitor.Right) <= tol && Math.Abs(window.Bottom - monitor.Bottom) <= tol;
+    }
 }

@@ -22,6 +22,9 @@ internal sealed class SwitcherController : IDisposable
     private readonly DockController _dock;
     private SwitcherWindow? _window;
 
+    /// <summary>Windows tuşu tek başına basıldı (Başlat yerine Tahoe Uygulamalar açılır).</summary>
+    public event Action? LauncherRequested;
+
     public SwitcherController(ShellHost host, MenuBarManager bars, DockController dock)
     {
         _host = host;
@@ -53,6 +56,9 @@ internal sealed class SwitcherController : IDisposable
                 break;
             case SwitchKey.Cancel:
                 CloseWindow();
+                break;
+            case SwitchKey.Launcher:
+                LauncherRequested?.Invoke();
                 break;
         }
     }

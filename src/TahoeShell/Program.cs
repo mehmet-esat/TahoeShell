@@ -24,11 +24,11 @@ internal static class Program
 #endif
 
         if (args is [("--spotlight" or "--apps" or "--notifications" or "--switcher" or "--switcher-next" or "--switcher-cancel"
-                or "--mission") and var command])
+                or "--mission" or "--cc" or "--network" or "--volume") and var command])
             return SendCommand(command switch
             {
                 "--apps" => 2, "--notifications" => 3, "--switcher" => 4, "--switcher-next" => 5, "--switcher-cancel" => 6,
-                "--mission" => 7, _ => 1,
+                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, _ => 1,
             });
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
@@ -70,6 +70,7 @@ internal static class Program
             using var dock = new Dock.DockController(host, menuBars, DataDir);
             using var spotlight = new Spotlight.SpotlightController(host, menuBars, dock);
             using var switcher = new Switcher.SwitcherController(host, menuBars, dock);
+            switcher.LauncherRequested += () => spotlight.Toggle(Spotlight.SpotlightMode.Apps, null);
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();

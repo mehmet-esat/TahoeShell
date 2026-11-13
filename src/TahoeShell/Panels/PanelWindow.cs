@@ -170,8 +170,8 @@ internal class PanelWindow : SurfaceWindow
 
     protected void ShowAndActivate()
     {
-        // Tahoe videosu (60 kare/sn): denetim merkezi ve menü panelleri tek karede, animasyonsuz açılır.
-        // Ölçek/solma yalnızca panel içinde görünüm değişirken (ayrıntıya geçiş, ~200 ms) kullanılır.
+        // Kullanıcı isteği (2026-11-14): paneller "küt" açılmasın — sağ üstten hafif büyüyerek ve solarak gelir.
+        Animate();
         PInvoke.ShowWindow(Handle, SHOW_WINDOW_CMD.SW_SHOW);
         _shown = true;
         // Odak alamayan panel takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
@@ -188,7 +188,7 @@ internal class PanelWindow : SurfaceWindow
         return !PInvoke.SystemParametersInfo(SYSTEM_PARAMETERS_INFO_ACTION.SPI_GETCLIENTAREAANIMATION, 0, &on, 0) || on;
     }
 
-    /// <summary>Görünüm değişimi: 220 ms, ölçek 0,92 → 1 ve opaklık 0 → 1, cubic-bezier(.2,1.3,.4,1), sağ üstten.</summary>
+    /// <summary>Açılış ve görünüm değişimi: 220 ms, ölçek 0,92 → 1 ve opaklık 0 → 1, cubic-bezier(.2,1.3,.4,1), sağ üstten.</summary>
     private void Animate()
     {
         if (!AnimationsEnabled()) return;
@@ -242,8 +242,33 @@ internal class PanelWindow : SurfaceWindow
         _closing = true;
         if (_current == this) _current = null;
         if (restoreFocus && !_place.PreviousForeground.IsNull) PInvoke.SetForegroundWindow(_place.PreviousForeground);
-        Dispose();
         Closed?.Invoke();
+        // Kapanış: 130 ms solarak ve hafif küçülerek; bu sürede pencere girdi almaz, sonra bırakılır.
+        if (!_shown || !AnimationsEnabled())
+        {
+            Dispose();
+            return;
+        }
+        PInvoke.EnableWindow(Handle, false);
+        var c = Host.Compositor;
+        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(1f, 1f));
+        var opacity = c.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(1, 0, ease);
+        opacity.Duration = TimeSpan.FromMilliseconds(130);
+        var scale = c.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(1, new Vector3(0.96f, 0.96f, 1), ease);
+        scale.Duration = TimeSpan.FromMilliseconds(130);
+        _frame.StartAnimation("Opacity", opacity);
+        _frame.StartAnimation("Scale", scale);
+        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(140);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            try { Dispose(); }
+            catch (Exception e) { Host.LogError(e); }
+        };
+        timer.Start();
     }
 
     public bool IsClosed => _closing;

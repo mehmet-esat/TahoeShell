@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace TahoeShell.Switcher;
 
-internal enum SwitchKey { OpenNext, OpenPrev, Next, Prev, Commit, Cancel }
+internal enum SwitchKey { OpenNext, OpenPrev, Next, Prev, Commit, Cancel, Launcher }
 
 /// <summary>
 /// Alt+Tab'ı yakalayan düşük düzey klavye kancası. Kendi iş parçacığında ve mesaj döngüsünde çalışır, böylece kabuğun
@@ -49,6 +49,8 @@ internal static unsafe partial class KeyboardHook
 
     private static Action<SwitchKey>? _pressed;
     private static volatile bool _open;
+    private static bool _winDown, _winUsed; // Windows tuşu tek başına mı basıldı (Başlat yerine Uygulamalar)
+    private const uint VK_LWIN = 0x5B, VK_RWIN = 0x5C;
     private static uint _threadId;
     private static nint _hook;
 
@@ -98,6 +100,29 @@ internal static unsafe partial class KeyboardHook
         if ((k->flags & LLKHF_INJECTED) != 0) return false;
         uint vk = k->vkCode;
         bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+
+        // Windows tuşu tek başına: Başlat menüsü yerine Tahoe Uygulamalar. Win+E gibi kombinasyonlara dokunulmaz.
+        if (vk is VK_LWIN or VK_RWIN)
+        {
+            if (down)
+            {
+                if (!_winDown) { _winDown = true; _winUsed = false; }
+                return false;
+            }
+            bool alone = _winDown && !_winUsed;
+            _winDown = false;
+            if (!alone || ForegroundIsFullscreen()) return false;
+            // Gerçek bırakmayı yut; araya zararsız bir tuş koyup bırakmayı yeniden gönder → Windows "Win tek başına
+            // basıldı" saymaz, Başlat açılmaz (AutoHotkey'in kullandığı yöntem).
+            var seq = stackalloc INPUT[3];
+            seq[0] = new INPUT { type = 1, ki = new KEYBDINPUT { vk = (ushort)VK_DUMMY } };
+            seq[1] = new INPUT { type = 1, ki = new KEYBDINPUT { vk = (ushort)VK_DUMMY, flags = 2 } };
+            seq[2] = new INPUT { type = 1, ki = new KEYBDINPUT { vk = (ushort)vk, flags = 2 | 1 /*KEYUP|EXTENDED*/ } };
+            SendInput(3, seq, sizeof(INPUT));
+            _pressed?.Invoke(SwitchKey.Launcher);
+            return true;
+        }
+        if (down && _winDown) _winUsed = true;
         bool alt = (k->flags & LLKHF_ALTDOWN) != 0 || Down(VK_MENU);
 
         if (_open)
