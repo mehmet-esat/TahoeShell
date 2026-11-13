@@ -7,7 +7,7 @@ Kaynak: temel aşama spec'i §7.5–7.6. Taslak: `assets/1d-dock-taslak.html` (o
 - Büyüme (varsayılan açık): en fazla 1,75×, kosinüs eğrisi, etki yarıçapı 3 ikon (≈177 DIP); ikonlar alta hizalı büyür, hap
   genişler. Fare dock'a girince pencere yukarı büyür (büyümüş ikonlar sığsın), çıkınca küçülür — saydam alan başka
   pencerelerin tıklamasını yutmasın.
-- Çalışan uygulama: ikonun 5 DIP altında 4 DIP nokta (tema yazı rengi).
+- Çalışan uygulama: ikonun 1 DIP altında 4 DIP nokta (tema yazı rengi; 6 DIP iç boşluğa sığsın diye).
 - Ad etiketi: üzerine gelince ikonun üstünde cam baloncuk (tepsi ipucuyla aynı, 12 DIP).
 - İkon: `%APPDATA%\TahoeShell\icons\<exe adı>.png|.ico`; yoksa beyaz squircle (köşe %23) içinde Windows'un 256 px
   ikonu %70. Klasör izlenir. Çöp Kutusu: `trash.png` / `trash-full.png`, yoksa Windows'un stok ikonu.
