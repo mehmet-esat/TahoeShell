@@ -111,6 +111,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         _clockTimer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _clockTimer.Tick += OnClockTick;
         ScheduleClock();
+        Host.ClockChanged += OnClockChanged;
 
         tracker.Changed += OnForegroundChanged;
         tracker.Moved += OnForegroundMoved;
@@ -290,6 +291,14 @@ internal sealed class MenuBarWindow : SurfaceWindow
         // Zamanlayıcı geri çağrısı WindowRouter'dan geçmez: hata burada günlüğe yazılır, saat çalışmaya devam eder.
         try { TickClock(); }
         catch (Exception e) { Host.LogError(e); }
+        ScheduleClock();
+    }
+
+    /// <summary>Saat ayarlandı ya da uykudan dönüldü: dakika sınırını beklemeden yenile ve zamanlayıcıyı yeniden kur.</summary>
+    private void OnClockChanged()
+    {
+        _clockTimer?.Stop();
+        TickClock();
         ScheduleClock();
     }
 
@@ -555,6 +564,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         _tracker.Moved -= OnForegroundMoved;
         FullscreenHint -= UpdateFullscreen;
         Host.WallpaperChanged -= RefreshTone;
+        Host.ClockChanged -= OnClockChanged;
         _appBar?.Dispose();
         foreach (var d in _owned) d.Dispose();
         base.Dispose();

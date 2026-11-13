@@ -17,7 +17,6 @@ internal sealed class BluetoothPanel : PanelStack
     private readonly BluetoothService _bt;
     private readonly PanelContext _ctx;
     private readonly Action _onBack;
-    private readonly BusyGate _radioGate = new();
     private SwitchHeader _header = null!;
     private bool _builtRadioOn;
     private IReadOnlyList<BtDevice> _builtDevices = [];
@@ -49,7 +48,7 @@ internal sealed class BluetoothPanel : PanelStack
         _builtDevices = _bt.Devices;
         _header = new SwitchHeader(Host, "Bluetooth", _bt.Available ? _bt.RadioOn : null, ToggleRadio, _onBack)
         {
-            Busy = _radioGate.IsBusy,
+            Busy = _bt.RadioGate.IsBusy,
         };
         Add(_header);
         if (!_bt.Available)
@@ -73,7 +72,7 @@ internal sealed class BluetoothPanel : PanelStack
 
     private void ToggleRadio(bool on)
     {
-        if (!_radioGate.TryEnter()) return;
+        if (!_bt.RadioGate.TryEnter()) return;
         _header.Busy = true;
         _ = RunToggle(on);
     }
@@ -84,7 +83,7 @@ internal sealed class BluetoothPanel : PanelStack
         catch (Exception e) { Host.LogError(e); }
         Host.Post(() =>
         {
-            _radioGate.Exit();
+            _bt.RadioGate.Exit();
             if (_disposed) return;
             _header.Busy = false;
             // Başarısızsa anahtar gerçek duruma döner.

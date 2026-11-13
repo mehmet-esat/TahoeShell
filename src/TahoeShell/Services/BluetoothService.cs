@@ -17,10 +17,15 @@ internal sealed record BtDevice(string Id, string Name, BtKind Kind, bool Connec
 /// </summary>
 internal sealed class BluetoothService : IDisposable
 {
+    /// <summary>Bluetooth radyosu değişimi sürerken ikinci işlem başlamasın; panel kapatılıp açılsa da (ya da kutu ile ayrıntı arasında) ortak.</summary>
+    public Core.Panels.BusyGate RadioGate { get; } = new();
+
     private readonly ShellHost _host;
     private Radio? _radio;
     private readonly List<DeviceWatcher> _watchers = [];
     private readonly Dictionary<string, Entry> _entries = [];
+    /// <summary>Removed olayı, cihaz nesnesi (FromIdAsync) hazır olmadan geldiyse: geç gelen ekleme bırakılır.</summary>
+    private readonly HashSet<string> _removedBeforeAdd = [];
     private int _active, _generation;
     private bool _disposed;
 
@@ -99,8 +104,31 @@ internal sealed class BluetoothService : IDisposable
             })
             {
                 var w = DeviceInformation.CreateWatcher(selector);
-                w.Added += (sender, info) => _ = AddAsync(info.Id, info.Name, le, gen);
-                w.Removed += (sender, update) => _host.Post(() => { if (gen == _generation) Remove(update.Id); });
+                w.Added += (sender, info) =>
+                {
+                    string id = info.Id, name = info.Name;
+                    // Kuyruk sırası korunur: bu silme, aşağıdaki eklemenin sonucundan önce işlenir.
+                    _host.Post(() => _removedBeforeAdd.Remove(id));
+                    _ = AddAsync(id, name, le, gen);
+                };
+                w.Removed += (sender, update) => _host.Post(() =>
+                {
+                    if (gen != _generation) return;
+                    if (_entries.ContainsKey(update.Id)) Remove(update.Id);
+                    else _removedBeforeAdd.Add(update.Id);
+                });
+                // İzleyici Updated işleyicisi olmadan güncellemeleri güvenilir bildirmez; ad değişebilir.
+                w.Updated += (sender, update) =>
+                {
+                    string id = update.Id;
+                    string? name = update.Properties.TryGetValue("System.ItemNameDisplay", out var v) ? v as string : null;
+                    _host.Post(() =>
+                    {
+                        if (gen != _generation || !_entries.TryGetValue(id, out var e)) return;
+                        if (!string.IsNullOrWhiteSpace(name)) e.Name = name;
+                        Publish();
+                    });
+                };
                 w.Start();
                 _watchers.Add(w);
             }
@@ -118,6 +146,7 @@ internal sealed class BluetoothService : IDisposable
             catch (Exception e) { _host.LogError(e); }
         }
         _watchers.Clear();
+        _removedBeforeAdd.Clear();
         foreach (var id in _entries.Keys.ToList()) Remove(id, publish: false);
         Publish();
     }
@@ -149,7 +178,7 @@ internal sealed class BluetoothService : IDisposable
             }
             _host.Post(() =>
             {
-                if (_disposed || gen != _generation)
+                if (_disposed || gen != _generation || _removedBeforeAdd.Remove(id))
                 {
                     Release(entry);
                     return;

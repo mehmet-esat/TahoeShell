@@ -88,7 +88,9 @@ internal static unsafe class ColorMatrixEffect
     private static nint QueryNative(object winrt, in Guid iid)
     {
         nint unk = ((IWinRTObject)winrt).NativeObject.ThisPtr;
-        Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unk, in iid, out nint p));
+        int hr = Marshal.QueryInterface(unk, in iid, out nint p);
+        GC.KeepAlive(winrt); // ham işaretçi kullanılırken sarmalayıcı sonlandırılmasın
+        Marshal.ThrowExceptionForHR(hr);
         return p;
     }
 

@@ -19,7 +19,9 @@ internal static unsafe class ComInterop
     public static nint QueryInterface(object winrtObject, in Guid iid)
     {
         nint unk = ((IWinRTObject)winrtObject).NativeObject.ThisPtr;
-        Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unk, in iid, out nint result));
+        int hr = Marshal.QueryInterface(unk, in iid, out nint result);
+        GC.KeepAlive(winrtObject); // ham işaretçi kullanılırken sarmalayıcı sonlandırılmasın
+        Marshal.ThrowExceptionForHR(hr);
         return result;
     }
 

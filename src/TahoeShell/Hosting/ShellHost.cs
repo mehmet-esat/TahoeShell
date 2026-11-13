@@ -21,6 +21,7 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     private const nuint PBT_APMRESUMEAUTOMATIC = 0x12;
     private const uint SPI_SETLOGICALDPIOVERRIDE = 0x009F;
     private const uint SPI_SETDESKWALLPAPER = 0x0014;
+    private const uint WM_TIMECHANGE = 0x001E;
 
     private readonly HWND _messageWindow;
     private readonly uint _taskbarCreatedMsg;
@@ -44,6 +45,8 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public void SuppressTaskbarCreated(int ms) => _suppressTaskbarCreatedUntil = Environment.TickCount64 + ms;
     /// <summary>Ekran düzeni, çözünürlük ya da ölçek değişmiş olabilir.</summary>
     public event Action? DisplayChanged;
+    /// <summary>Sistem saati ya da saat dilimi değişti, veya uykudan dönüldü: saat hemen yenilenmeli.</summary>
+    public event Action? ClockChanged;
     /// <summary>Duvar kağıdı (ya da slayt gösterisi resmi) değişti.</summary>
     public event Action? WallpaperChanged;
     /// <summary>Oturum kapanıyor ya da çıkış istendi; görev çubuğu hemen geri yüklenmeli.</summary>
@@ -82,8 +85,15 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
 
     public void Run()
     {
-        while (PInvoke.GetMessage(out MSG msg, HWND.Null, 0, 0))
+        while (true)
         {
+            int result = PInvoke.GetMessage(out MSG msg, HWND.Null, 0, 0);
+            if (result == 0) break; // WM_QUIT
+            if (result == -1) // geçersiz parametre: döngü dönmeye devam ederse CPU'yu yakar
+            {
+                LogError(new InvalidOperationException($"GetMessage başarısız (Win32 {Marshal.GetLastWin32Error()})"));
+                break;
+            }
             PInvoke.TranslateMessage(msg);
             PInvoke.DispatchMessage(msg);
         }
@@ -144,6 +154,12 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
             case PInvoke.WM_POWERBROADCAST when w.Value == PBT_APMRESUMEAUTOMATIC:
                 Drawing.CheckDeviceLost();
                 DisplayChanged?.Invoke();
+                ClockChanged?.Invoke();
+                return 0;
+
+            case WM_TIMECHANGE:
+                TimeZoneInfo.ClearCachedData(); // saat dilimi değiştiyse DateTime.Now yeni dilimi görsün
+                ClockChanged?.Invoke();
                 return 0;
 
             case PInvoke.WM_ENDSESSION when w.Value != 0:

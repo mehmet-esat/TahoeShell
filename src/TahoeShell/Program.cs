@@ -15,10 +15,13 @@ internal static class Program
     {
         if (args is ["--watchdog", var pidText] && int.TryParse(pidText, out int pid))
             return Watchdog(pid);
+#if DEBUG
+        // Deneme kipleri sistem durumunu değiştirir (ses çıkışı, parlaklık...): yayın exe'sinde yok.
         if (args is ["--spike1c", var spikeMode])
             return Dev.Spike1c.Run(spikeMode, DataDir);
         if (args is ["--spike1b2", ..] spikeArgs)
             return Dev.Spike1b2.Run(spikeArgs.Length > 1 ? spikeArgs[1] : null, DataDir);
+#endif
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);

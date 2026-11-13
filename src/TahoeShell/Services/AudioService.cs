@@ -29,6 +29,7 @@ internal sealed partial class AudioService : IDisposable, IAudioEndpointVolumeCa
 
     /// <summary>Çıkış cihazı değiştirilebilir mi (1c spike: IPolicyConfig bu bilgisayarda çalışıyor).</summary>
     public bool CanSwitch { get; private set; } = true;
+    private int _switchFailures;
 
     public event Action? Changed;
 
@@ -47,6 +48,7 @@ internal sealed partial class AudioService : IDisposable, IAudioEndpointVolumeCa
         if (_volume != null)
         {
             try { _volume.UnregisterControlChangeNotify(this); } catch (Exception) { } // eski cihaz gitmiş olabilir
+            ReleaseCom(_volume); // sonlandırıcıyı beklemeden: eski cihazın ses arayüzü hemen bırakılsın
             _volume = null;
         }
         try
@@ -68,6 +70,11 @@ internal sealed partial class AudioService : IDisposable, IAudioEndpointVolumeCa
         {
             _host.LogError(e);
         }
+    }
+
+    private static void ReleaseCom(object? o)
+    {
+        if (o is ComObject co) co.FinalRelease();
     }
 
     private void ReadVolume()
@@ -132,11 +139,14 @@ internal sealed partial class AudioService : IDisposable, IAudioEndpointVolumeCa
             _policy ??= CoreAudio.CreatePolicyConfig();
             _policy.SetDefaultEndpoint(id, ERole.Console);
             _policy.SetDefaultEndpoint(id, ERole.Multimedia);
+            _switchFailures = 0;
         }
         catch (Exception e)
         {
-            CanSwitch = false; // bir daha denenmez; satırlar ses ayarlarını açar
             _host.LogError(e);
+            // Tek hata (cihaz o an çıkarılıyordu vb.) oturum boyu kapatmasın; üst üste üçüncüde satırlar ses ayarlarını açar.
+            if (++_switchFailures < 3) return;
+            CanSwitch = false;
             Changed?.Invoke();
         }
     }

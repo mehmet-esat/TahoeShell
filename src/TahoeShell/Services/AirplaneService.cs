@@ -13,6 +13,9 @@ namespace TahoeShell.Services;
 /// </summary>
 internal sealed class AirplaneService : IDisposable
 {
+    /// <summary>Uçak modu değişimi sürerken ikinci işlem başlamasın; panel kapatılıp açılsa da (ya da kutu ile ayrıntı arasında) ortak.</summary>
+    public Core.Panels.BusyGate Gate { get; } = new();
+
     private readonly ShellHost _host;
     private readonly IRadioManager? _manager;
     private readonly List<Radio> _radios = [];

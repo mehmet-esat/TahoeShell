@@ -15,8 +15,6 @@ internal sealed class NetworkPanel : PanelStack
 {
     private readonly NetworkService _net;
     private readonly PanelContext _ctx;
-    private readonly BusyGate _radioGate = new();
-    private readonly BusyGate _connectGate = new();
     private WifiScan? _scan;
     private bool _scanning, _disposed;
     private string? _connecting;
@@ -61,7 +59,7 @@ internal sealed class NetworkPanel : PanelStack
         }
         else
         {
-            var header = new SwitchHeader(Host, "Wi‑Fi", _net.WifiRadioOn, ToggleRadio) { Busy = _radioGate.IsBusy };
+            var header = new SwitchHeader(Host, "Wi‑Fi", _net.WifiRadioOn, ToggleRadio) { Busy = _net.RadioGate.IsBusy };
             Add(header);
             if (!_net.WifiRadioOn) Add(new ListRow(Host, null, "Wi‑Fi kapalı") { Dim = true });
             else AddNetworks();
@@ -119,7 +117,7 @@ internal sealed class NetworkPanel : PanelStack
             case WifiClick.OpenWindowsPanel:
                 _ctx.OpenUri("ms-availablenetworks:");
                 break;
-            case WifiClick.Connect when _connectGate.TryEnter():
+            case WifiClick.Connect when _net.ConnectGate.TryEnter():
                 _connecting = n.Ssid;
                 Rebuild();
                 _ = ConnectAsync(n);
@@ -129,10 +127,11 @@ internal sealed class NetworkPanel : PanelStack
 
     private async Task ConnectAsync(WifiNetwork n)
     {
-        await _net.ConnectAsync(n).ConfigureAwait(false);
+        try { await _net.ConnectAsync(n).ConfigureAwait(false); }
+        catch (Exception e) { Host.LogError(e); } // kilit serviste: hata onu takılı bırakmasın
         Host.Post(() =>
         {
-            _connectGate.Exit();
+            _net.ConnectGate.Exit();
             _connecting = null;
             if (_disposed) return;
             Rescan();
@@ -141,17 +140,18 @@ internal sealed class NetworkPanel : PanelStack
 
     private void ToggleRadio(bool on)
     {
-        if (!_radioGate.TryEnter()) return;
+        if (!_net.RadioGate.TryEnter()) return;
         Rebuild();
         _ = ToggleRadioAsync(on);
     }
 
     private async Task ToggleRadioAsync(bool on)
     {
-        await _net.SetWifiRadioAsync(on).ConfigureAwait(false);
+        try { await _net.SetWifiRadioAsync(on).ConfigureAwait(false); }
+        catch (Exception e) { Host.LogError(e); }
         Host.Post(() =>
         {
-            _radioGate.Exit();
+            _net.RadioGate.Exit();
             if (_disposed) return;
             _scan = null;
             Rebuild();

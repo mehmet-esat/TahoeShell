@@ -20,6 +20,11 @@ internal sealed record WifiScan(WifiList List, bool LocationDenied, bool NoAdapt
 /// </summary>
 internal sealed class NetworkService : IDisposable
 {
+    /// <summary>Wi‑Fi radyosu değişimi sürerken ikinci işlem başlamasın; panel kapatılıp açılsa da (ya da kutu ile ayrıntı arasında) ortak.</summary>
+    public Core.Panels.BusyGate RadioGate { get; } = new();
+    /// <summary>Ağa bağlanma sürerken ikinci işlem başlamasın; panel kapatılıp açılsa da (ya da kutu ile ayrıntı arasında) ortak.</summary>
+    public Core.Panels.BusyGate ConnectGate { get; } = new();
+
     private readonly ShellHost _host;
     private WiFiAdapter? _adapter;
     private Radio? _radio;

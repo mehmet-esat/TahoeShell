@@ -98,14 +98,33 @@ internal sealed unsafe partial class BrightnessService : IDisposable
 
     private void Write(float level)
     {
+        bool lostAll = false;
         lock (_lock)
         {
+            if (_monitors.Count == 0) return;
+            List<Ddc>? failed = null;
             foreach (var m in _monitors)
             {
-                if (SetMonitorBrightness(m.Handle, DeviceRules.ToMonitor(level, m.Min, m.Max)) == 0)
-                    _host.LogError(new InvalidOperationException($"SetMonitorBrightness başarısız (hata {Marshal.GetLastPInvokeError()})"));
+                uint value = DeviceRules.ToMonitor(level, m.Min, m.Max);
+                // DDC/CI yazması da ara sıra ilk denemede düşer; ikinci de düşerse monitör artık yanıt vermiyor sayılır.
+                if (SetMonitorBrightness(m.Handle, value) != 0) continue;
+                Thread.Sleep(50);
+                if (SetMonitorBrightness(m.Handle, value) != 0) continue;
+                _host.LogError(new InvalidOperationException(
+                    $"SetMonitorBrightness başarısız (hata {Marshal.GetLastPInvokeError()}); monitör sonraki yenilemeye kadar listeden çıkarıldı"));
+                (failed ??= []).Add(m);
             }
+            if (failed is null) return;
+            _monitors = _monitors.Except(failed).ToList();
+            lostAll = _monitors.Count == 0;
         }
+        if (lostAll)
+            _host.Post(() =>
+            {
+                if (_disposed || !Supported) return;
+                Supported = false;
+                Changed?.Invoke();
+            });
     }
 
     private void ReleaseAll()

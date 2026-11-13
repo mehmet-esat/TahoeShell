@@ -114,9 +114,9 @@ internal sealed class MediaService : IDisposable
         int gen = properties ? ++_generation : _generation;
         try
         {
-            bool playing = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (!properties)
             {
+                bool playing = IsSessionPlaying(session);
                 _host.Post(() => { if (gen == _generation && session == _session) { IsPlaying = playing; Changed?.Invoke(); } });
                 return;
             }
@@ -126,10 +126,17 @@ internal sealed class MediaService : IDisposable
             _host.Post(() =>
             {
                 if (_disposed || gen != _generation || session != _session) return;
-                Apply(true, props?.Title, props?.Artist, app, playing, art);
+                // Çalma durumu await'ler bittikten sonra okunur: arada gelen oynat/duraklat ezilmesin.
+                Apply(true, props?.Title, props?.Artist, app, IsSessionPlaying(session), art);
             });
         }
         catch (Exception e) { _host.LogError(e); }
+    }
+
+    private bool IsSessionPlaying(GlobalSystemMediaTransportControlsSession session)
+    {
+        try { return session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch (Exception e) { _host.LogError(e); return false; }
     }
 
     private async Task<byte[]?> ReadArtworkAsync(IRandomAccessStreamReference thumb)

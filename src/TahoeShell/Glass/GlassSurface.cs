@@ -30,6 +30,8 @@ internal sealed class GlassSurface : IDisposable
     private readonly ShapeVisual _edge;
     private readonly CompositionColorGradientStop _tintTop, _tintBottom, _glowStop, _edgeStrong, _edgeWeak;
     private readonly CompositionColorBrush _fallback;
+    private CompositionEffectBrush? _effectBrush;     // tema/saydamlık değişince eskisi hemen bırakılır
+    private CompositionBackdropBrush? _hostBackdrop;
 
     private GlassStyle _style;
     private Vector2 _sizeDip;
@@ -212,6 +214,7 @@ internal sealed class GlassSurface : IDisposable
         if (!_host.TransparencyEnabled)
         {
             _backdrop.Brush = _fallback;
+            ReleaseEffectBrush();
             return;
         }
         var key = (_style.Saturation, _style.Brightness);
@@ -222,8 +225,20 @@ internal sealed class GlassSurface : IDisposable
             Factories[key] = factory;
         }
         var brush = factory.CreateBrush();
-        brush.SetSourceParameter("Backdrop", _c.CreateHostBackdropBrush());
+        var hostBackdrop = _c.CreateHostBackdropBrush();
+        brush.SetSourceParameter("Backdrop", hostBackdrop);
         _backdrop.Brush = brush;
+        ReleaseEffectBrush();
+        _effectBrush = brush;
+        _hostBackdrop = hostBackdrop;
+    }
+
+    private void ReleaseEffectBrush()
+    {
+        _effectBrush?.Dispose();
+        _hostBackdrop?.Dispose();
+        _effectBrush = null;
+        _hostBackdrop = null;
     }
 
     public void Dispose()
@@ -231,5 +246,6 @@ internal sealed class GlassSurface : IDisposable
         _host.ThemeChanged -= OnThemeChanged;
         _host.TransparencyChanged -= ApplyBackdrop;
         Visual.Dispose();
+        ReleaseEffectBrush();
     }
 }

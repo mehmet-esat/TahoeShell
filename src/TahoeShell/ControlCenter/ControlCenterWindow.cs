@@ -77,7 +77,6 @@ internal sealed class ControlCenterMain : PanelElement
     private readonly SystemServices _services;
     private readonly ControlCenterWindow _window;
     private readonly List<(PanelElement Element, Vector2 Pos)> _placed = [];
-    private readonly Core.Panels.BusyGate _wifiGate = new(), _airplaneGate = new();
 
     private readonly Tile _network, _focus;
     private readonly NowPlayingTile _nowPlaying;
@@ -169,9 +168,9 @@ internal sealed class ControlCenterMain : PanelElement
             _window.ShowView(CcView.Network);
             return;
         }
-        if (!_wifiGate.TryEnter()) return;
+        if (!net.RadioGate.TryEnter()) return;
         _network.Dim = true;
-        _ = Run(net.SetWifiRadioAsync(!net.WifiRadioOn), () => { _wifiGate.Exit(); _network.Dim = false; });
+        _ = Run(net.SetWifiRadioAsync(!net.WifiRadioOn), net.RadioGate, () => _network.Dim = false);
     }
 
     private void UpdateAirplane()
@@ -182,8 +181,8 @@ internal sealed class ControlCenterMain : PanelElement
 
     private void ToggleAirplane()
     {
-        if (_services.Airplane is not { } air || !_airplaneGate.TryEnter()) return;
-        _ = Run(air.SetAsync(!air.IsOn), () => { _airplaneGate.Exit(); UpdateAirplane(); });
+        if (_services.Airplane is not { } air || !air.Gate.TryEnter()) return;
+        _ = Run(air.SetAsync(!air.IsOn), air.Gate, UpdateAirplane);
     }
 
     private void UpdateBluetooth()
@@ -215,11 +214,17 @@ internal sealed class ControlCenterMain : PanelElement
 
     private bool _disposed;
 
-    private async Task Run(Task work, Action then)
+    /// <summary>İşi bekler; <paramref name="gate"/> her durumda bırakılır (servisteki kilit pencereden uzun yaşar),
+    /// <paramref name="then"/> yalnızca pencere hâlâ açıksa çalışır.</summary>
+    private async Task Run(Task work, Core.Panels.BusyGate gate, Action then)
     {
         try { await work.ConfigureAwait(false); }
         catch (Exception e) { Host.LogError(e); }
-        Host.Post(() => { if (!_disposed) then(); });
+        Host.Post(() =>
+        {
+            gate.Exit();
+            if (!_disposed) then();
+        });
     }
 
     // ---- Yerleşim ----
