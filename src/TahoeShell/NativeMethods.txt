@@ -163,3 +163,5 @@ HWND_BROADCAST
 AttachThreadInput
 GetCurrentThreadId
 BringWindowToTop
+GetAsyncKeyState
+VIRTUAL_KEY

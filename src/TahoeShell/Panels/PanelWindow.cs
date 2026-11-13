@@ -220,6 +220,21 @@ internal class PanelWindow : SurfaceWindow
     /// <summary>Esc: true dönerse işlendi (denetim merkezi ayrıntıdan geri döner), false ise panel kapanır.</summary>
     protected virtual bool OnEscape() => false;
 
+    /// <summary>
+    /// Kısa süre (ör. karanlık mod yayını boyunca) kullanıcı kaynaklı olmayan odak kaybında paneli kapatma.
+    /// Fare düğmesi ya da Alt/Win basılıyken gelen odak kaybı yine kapatır.
+    /// </summary>
+    public void HoldOpenBriefly(int ms = 2500) => _holdOpenUntil = Environment.TickCount64 + ms;
+
+    private long _holdOpenUntil;
+
+    private static bool UserSwitchingAway()
+    {
+        static bool Down(VIRTUAL_KEY k) => (PInvoke.GetAsyncKeyState((int)k) & 0x8000) != 0;
+        return Down(VIRTUAL_KEY.VK_LBUTTON) || Down(VIRTUAL_KEY.VK_RBUTTON) || Down(VIRTUAL_KEY.VK_MBUTTON)
+            || Down(VIRTUAL_KEY.VK_MENU) || Down(VIRTUAL_KEY.VK_LWIN) || Down(VIRTUAL_KEY.VK_RWIN);
+    }
+
     protected void Close(bool restoreFocus)
     {
         if (_closing) return;
@@ -274,6 +289,13 @@ internal class PanelWindow : SurfaceWindow
         switch (msg)
         {
             case PInvoke.WM_ACTIVATE when (w.Value & 0xFFFF) == 0 && _shown: // WA_INACTIVE: başka yere tıklandı / Alt+Tab
+                if (Environment.TickCount64 < _holdOpenUntil && !UserSwitchingAway())
+                {
+                    // Kabuğun kendi tetiklediği sistem değişikliği (karanlık mod yayını) odağı aldı: kapanma,
+                    // odağı geri al (macOS'ta denetim merkezi açık kalır).
+                    Host.Post(() => { if (!_closing && !Foreground.TryActivate(Handle)) Close(restoreFocus: false); });
+                    return 0;
+                }
                 Close(restoreFocus: false);
                 return 0;
 

@@ -99,7 +99,11 @@ internal sealed class ControlCenterMain : PanelElement
         var airplane = services.Airplane;
         _airplane = new CircleTile(host, Glyphs.Airplane, false, ToggleAirplane);
         _dark = new CircleTile(host, Glyphs.DarkMode, host.Theme == Core.Theming.ThemeMode.Dark,
-            () => SystemToggles.SetDarkMode(host.Theme != Core.Theming.ThemeMode.Dark, host.LogError));
+            () =>
+            {
+                window.HoldOpenBriefly();
+                SystemToggles.SetDarkMode(host.Theme != Core.Theming.ThemeMode.Dark, host.LogError);
+            });
         _screenshot = new CircleTile(host, Glyphs.Screenshot, false, () =>
         {
             window.Context.Close();
