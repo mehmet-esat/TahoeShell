@@ -19,7 +19,8 @@ internal sealed class TrayTooltip : SurfaceWindow
     private readonly TextVisual _text;
 
     /// <param name="anchorCenter">Simgenin alt ortası (ekran pikseli).</param>
-    public TrayTooltip(ShellHost host, string text, System.Drawing.Point anchorCenter, RECT monitorBounds)
+    /// <param name="above">true: baloncuk çapanın üstünde (dock ad etiketi).</param>
+    public TrayTooltip(ShellHost host, string text, System.Drawing.Point anchorCenter, RECT monitorBounds, bool above = false)
         : base(host, new RECT { left = anchorCenter.X, top = anchorCenter.Y, right = anchorCenter.X + 1, bottom = anchorCenter.Y + 1 })
     {
         _glass = new GlassSurface(host, new GlassShape.RoundedRect(Radius));
@@ -31,7 +32,7 @@ internal sealed class TrayTooltip : SurfaceWindow
         var glassDip = new Vector2(_text.SizeDip.X + 2 * PadX, _text.SizeDip.Y + 2 * PadY);
         int m = (int)(Margin * s), gw = (int)MathF.Ceiling(glassDip.X * s), gh = (int)MathF.Ceiling(glassDip.Y * s);
         int gx = Math.Clamp(anchorCenter.X - gw / 2, monitorBounds.left + (int)(4 * s), monitorBounds.right - gw - (int)(4 * s));
-        int gy = anchorCenter.Y + (int)(5 * s);
+        int gy = above ? anchorCenter.Y - gh - (int)(5 * s) : anchorCenter.Y + (int)(5 * s);
         SetBounds(new RECT { left = gx - m, top = gy - m, right = gx + gw + m, bottom = gy + gh + m });
         _glass.SizeDip = glassDip;
         _glass.Scale = s;
