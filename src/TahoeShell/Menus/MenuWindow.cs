@@ -115,6 +115,7 @@ internal sealed class MenuWindow : SurfaceWindow
         _current?.Close(restoreFocus: false);
         var menu = new MenuWindow(host, items, anchorPx, monitor, previousForeground, onClosed, above);
         _current = menu;
+        menu.Fade(from: 0, to: 1, ms: 90); // kısa solma: "küt" açılmasın
         PInvoke.ShowWindow(menu.Handle, SHOW_WINDOW_CMD.SW_SHOW);
         // Odak alamayan menü takılı kalır (dışarı tıklama ve Esc ulaşmaz): hemen kapat.
         if (!Foreground.TryActivate(menu.Handle))
@@ -239,8 +240,29 @@ internal sealed class MenuWindow : SurfaceWindow
         _closing = true;
         if (_current == this) _current = null;
         if (restoreFocus && !_previousForeground.IsNull) PInvoke.SetForegroundWindow(_previousForeground);
-        Dispose();
         _onClosed?.Invoke();
+        // macOS: menü kapanırken solar (150 ms); bu sürede girdi almaz, sonra bırakılır.
+        PInvoke.EnableWindow(Handle, false);
+        Fade(from: null, to: 0, ms: 150);
+        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(160);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            try { Dispose(); }
+            catch (Exception e) { Host.LogError(e); }
+        };
+        timer.Start();
+    }
+
+    private void Fade(float? from, float to, int ms)
+    {
+        var c = Host.Compositor;
+        var a = c.CreateScalarKeyFrameAnimation();
+        if (from is { } f) a.InsertKeyFrame(0, f);
+        a.InsertKeyFrame(1, to, c.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0f), new Vector2(0.3f, 1f)));
+        a.Duration = TimeSpan.FromMilliseconds(ms);
+        Root.StartAnimation("Opacity", a);
     }
 
     protected override nint WndProc(uint msg, WPARAM w, LPARAM l, out bool handled)
