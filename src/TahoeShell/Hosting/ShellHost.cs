@@ -30,6 +30,9 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     /// <summary>İkinci bir kopyanın komutu (<c>TahoeShell.exe --spotlight</c> gibi); değer komut kodudur.</summary>
     public event Action<int>? CommandReceived;
     public const string CommandMessageName = "TahoeShell.Command", HostClassName = "TahoeShell.Host";
+
+    /// <summary>Kabuğun kendi içinden komut tetikler (ör. denetim merkezindeki Stage Manager → Mission Control).</summary>
+    public void RaiseCommand(int code) => Post(() => CommandReceived?.Invoke(code));
     private bool _exiting;
 
     public Compositor Compositor { get; }

@@ -170,10 +170,13 @@ internal sealed class CircleTile : GlassTile
     private readonly RoundRect _fill;
     private readonly IconVisual _icon;
     private readonly Action _onClick;
+    private readonly bool _accent;
     private bool _on;
 
-    public CircleTile(ShellHost host, Glyphs.Glyph glyph, bool on, Action onClick) : base(host, new GlassShape.Circle())
+    /// <param name="accent">Tahoe'nun alt sırasındaki gibi her zaman mavi dolu daire, beyaz simge (kısayol düğmeleri).</param>
+    public CircleTile(ShellHost host, Glyphs.Glyph glyph, bool on, Action onClick, bool accent = false) : base(host, new GlassShape.Circle())
     {
+        _accent = accent;
         _on = on;
         _onClick = onClick;
         _fill = new RoundRect(C);
@@ -197,6 +200,13 @@ internal sealed class CircleTile : GlassTile
 
     public override void Recolor()
     {
+        if (_accent)
+        {
+            _fill.Visual.IsVisible = true;
+            _fill.Color = Style.Accent;
+            _icon.Color = new Core.Theming.Rgba(255, 255, 255, 255);
+            return;
+        }
         _fill.Visual.IsVisible = _on;
         _fill.Color = Colors.TileOnBg;
         _icon.Color = _on ? Colors.TileOnFg : Style.Text;
@@ -229,23 +239,32 @@ internal sealed class SliderTile : GlassTile
     private readonly TextVisual _title;
     private readonly RoundRect? _outputBg;
     private readonly IconVisual? _outputIcon;
-    private readonly Action? _onOutput;
-    private bool _outputPressed;
+    private readonly IconVisual? _chevron;
+    private readonly Action? _onOutput, _onChevron;
+    private bool _outputPressed, _chevronPressed;
 
+    /// <param name="onOutput">Sağdaki yuvarlak düğme (Ses: çıkış/AirPlay, Ekran: ekran ayarları).</param>
+    /// <param name="onChevron">Başlığın sağındaki "›" (Tahoe Ses kutusu: ayrıntı).</param>
     public SliderTile(ShellHost host, string title, Glyphs.Glyph leftIcon, Glyphs.Glyph rightIcon, float value,
-        Action<float> onChange, Action? onOutput = null)
+        Action<float> onChange, Action? onOutput = null, Glyphs.Glyph? outputGlyph = null, Action? onChevron = null)
         : base(host, new GlassShape.RoundedRect(PanelMetrics.TileRadius))
     {
         _onOutput = onOutput;
+        _onChevron = onChevron;
         _title = new TextVisual(host, title, PanelMetrics.TileTitleText, FontWeight.Semibold, default);
         Content.Children.InsertAtTop(_title.Visual);
-        Slider = new ThinSlider(host, leftIcon, rightIcon, value, onChange);
+        if (onChevron != null)
+        {
+            _chevron = new IconVisual(host, Glyphs.Chevron, default, new Vector2(14));
+            Content.Children.InsertAtTop(_chevron.Visual);
+        }
+        Slider = new ThinSlider(host, leftIcon, rightIcon, value, onChange) { Knob = true };
         Content.Children.InsertAtTop(Slider.Visual);
         if (onOutput != null)
         {
             _outputBg = new RoundRect(C);
             Content.Children.InsertAtTop(_outputBg.Visual);
-            _outputIcon = new IconVisual(host, Glyphs.AudioOutput, default, new Vector2(OutputGlyph));
+            _outputIcon = new IconVisual(host, outputGlyph ?? Glyphs.AudioOutput, default, new Vector2(OutputGlyph));
             Content.Children.InsertAtTop(_outputIcon.Visual);
         }
         Recolor();
@@ -265,6 +284,11 @@ internal sealed class SliderTile : GlassTile
     {
         _title.Scale = Scale;
         _title.Visual.Offset = PxOffset(Pad, TitleTop);
+        if (_chevron != null)
+        {
+            _chevron.Scale = Scale;
+            _chevron.Visual.Offset = PxOffset(WidthDip - PanelMetrics.TilePad - 14, TitleTop + 1);
+        }
         Slider.OriginDip = OriginDip + new Vector2(SliderX, SliderY);
         Slider.Layout(SliderW, Scale);
         Slider.Visual.Offset = PxOffset(SliderX, SliderY);
@@ -282,30 +306,36 @@ internal sealed class SliderTile : GlassTile
         _title.Color = Style.Text;
         if (_outputBg != null) _outputBg.Color = _outputPressed ? WithAlpha(Colors.TileButtonBg, 140) : Colors.TileButtonBg;
         if (_outputIcon != null) _outputIcon.Color = Colors.IconOffFg;
+        if (_chevron != null) _chevron.Color = _chevronPressed ? Style.TextSecondary : Style.Text;
         Slider.Recolor();
     }
 
     private bool InOutput(Vector2 p) => _onOutput != null &&
         Vector2.Distance(p, new Vector2(OutputX + PanelMetrics.OutputButton / 2, SliderCenter)) <= PanelMetrics.OutputButton / 2 + 4;
 
+    private bool InChevron(Vector2 p) => _onChevron != null && p.Y < SliderY - 2 && p.X > WidthDip - 60;
+
     public override PanelElement? HitTest(Vector2 local)
     {
-        if (InOutput(local)) return this;
+        if (InOutput(local) || InChevron(local)) return this;
         return Slider.HitTest(local - new Vector2(SliderX, SliderY));
     }
 
     public override void OnPress(Vector2 local)
     {
         _outputPressed = InOutput(local);
+        _chevronPressed = InChevron(local);
         Recolor();
     }
 
     public override void OnRelease(Vector2 local, bool inside)
     {
         bool fire = _outputPressed && inside && InOutput(local);
-        _outputPressed = false;
+        bool chev = _chevronPressed && inside && InChevron(local);
+        _outputPressed = _chevronPressed = false;
         Recolor();
         if (fire) _onOutput?.Invoke();
+        if (chev) _onChevron?.Invoke();
     }
 
     public override void Dispose()
@@ -313,6 +343,7 @@ internal sealed class SliderTile : GlassTile
         _title.Dispose();
         _outputBg?.Dispose();
         _outputIcon?.Dispose();
+        _chevron?.Dispose();
         Slider.Dispose();
         base.Dispose();
     }
@@ -328,7 +359,12 @@ internal sealed class ThinSlider : PanelElement
     private const float IconGap = 9;
 
     private readonly RoundRect _track, _fill;
+    private readonly RoundRect? _knob;
     private readonly IconVisual _left, _right;
+
+    /// <summary>Tahoe denetim merkezi: değer ucunda beyaz hap topuz (34×22). Menü panellerinde yok.</summary>
+    public bool Knob { get; init; }
+    private const float KnobW = 34, KnobH = 22;
     private readonly Action<float> _onChange;
     private float _value;
     private bool _dragging;
@@ -345,6 +381,8 @@ internal sealed class ThinSlider : PanelElement
         Visual.Children.InsertAtTop(_fill.Visual);
         Visual.Children.InsertAtTop(_left.Visual);
         Visual.Children.InsertAtTop(_right.Visual);
+        _knob = new RoundRect(C);
+        Visual.Children.InsertAtTop(_knob.Visual);
         Recolor();
     }
 
@@ -388,14 +426,23 @@ internal sealed class ThinSlider : PanelElement
     {
         if (WidthDip <= 0) return;
         float t = PanelMetrics.ThinTrack;
-        float w = MathF.Max(t, _value * TrackW);
-        _fill.Set(new Vector2(Px(TrackX), Px(MarginY + Height / 2 - t / 2)), new Vector2(Px(w), Px(t)), Px(t / 2));
+        float cy = MarginY + Height / 2;
+        // Topuz izin içinde kalır: değer 0'da sol ucu izin başında, 1'de sağ ucu izin sonunda; dolgu topuzun ortasına.
+        float kx = TrackX + _value * MathF.Max(0, TrackW - KnobW);
+        float w = Knob ? MathF.Max(t, kx - TrackX + KnobW / 2) : MathF.Max(t, _value * TrackW);
+        _fill.Set(new Vector2(Px(TrackX), Px(cy - t / 2)), new Vector2(Px(w), Px(t)), Px(t / 2));
+        if (_knob != null)
+        {
+            _knob.Visual.IsVisible = Knob;
+            _knob.Set(new Vector2(Px(kx), Px(cy - KnobH / 2)), new Vector2(Px(KnobW), Px(KnobH)), Px(KnobH / 2));
+        }
     }
 
     public override void Recolor()
     {
         _track.Color = Colors.TileTrack;
         _fill.Color = Colors.Fill;
+        if (_knob != null) _knob.Color = new Core.Theming.Rgba(255, 255, 255, 255);
         _left.Color = _right.Color = Style.Text;
     }
 
@@ -434,8 +481,56 @@ internal sealed class ThinSlider : PanelElement
     {
         _track.Dispose();
         _fill.Dispose();
+        _knob?.Dispose();
         _left.Dispose();
         _right.Dispose();
+        base.Dispose();
+    }
+}
+
+/// <summary>Denetim merkezinin altındaki "Edit Controls" hapı: cam hap, vurgu renginde yazı.</summary>
+internal sealed class EditControlsButton : GlassTile
+{
+    private const float H = 26, PadX = 14;
+    private readonly TextVisual _text;
+    private readonly Action _onClick;
+    private bool _pressed;
+
+    public EditControlsButton(ShellHost host, string text, Action onClick) : base(host, new GlassShape.Pill())
+    {
+        _onClick = onClick;
+        _text = new TextVisual(host, text, 12.5f, FontWeight.Regular, default);
+        Content.Children.InsertAtTop(_text.Visual);
+        Recolor();
+    }
+
+    /// <summary>Yazıya göre hap genişliği (DIP).</summary>
+    public float WidthHint => _text.SizeDip.X + 2 * PadX;
+
+    protected override float MeasureHeight() => H;
+
+    protected override void LayoutContent()
+    {
+        _text.Scale = Scale;
+        _text.Visual.Offset = PxOffset((WidthDip - _text.SizeDip.X) / 2, (H - _text.SizeDip.Y) / 2);
+    }
+
+    public override void Recolor() => _text.Color = _pressed ? WithAlpha(Style.Accent, 150) : Style.Accent;
+
+    public override PanelElement? HitTest(Vector2 local) => Contains(local) ? this : null;
+
+    public override void OnPress(Vector2 local) { _pressed = true; Recolor(); }
+
+    public override void OnRelease(Vector2 local, bool inside)
+    {
+        _pressed = false;
+        Recolor();
+        if (inside) _onClick();
+    }
+
+    public override void Dispose()
+    {
+        _text.Dispose();
         base.Dispose();
     }
 }

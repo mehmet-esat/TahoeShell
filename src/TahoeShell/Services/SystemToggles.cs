@@ -39,6 +39,37 @@ internal static class SystemToggles
         }
     }
 
+    /// <summary>Ekran yansıtma (Windows "Yansıt" paneli, Win+K). Klavye kancası enjekte tuşları yok sayar.</summary>
+    public static void Cast(Action<Exception> onError) => SendWinCombo(0x4B /*K*/, onError);
+
+    /// <summary>Windows Hızlı Ayarlar (Win+A): "Denetimleri Düzenle" oradaki düzenleme sayfasına götürür.</summary>
+    public static void QuickSettings(Action<Exception> onError) => SendWinCombo(0x41 /*A*/, onError);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct KeyInput { public uint type; public ushort vk, scan; public uint flags, time; public nint extra; private ulong pad; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern unsafe uint SendInput(uint count, KeyInput* inputs, int size);
+
+    private static void SendWinCombo(ushort vk, Action<Exception> onError) => Task.Run(async () =>
+    {
+        await Task.Delay(180); // denetim merkezi kapansın, odak geri dönsün
+        try { SendCombo(vk); }
+        catch (Exception e) { onError(e); }
+    });
+
+    private static unsafe void SendCombo(ushort vk)
+    {
+        {
+            var k = stackalloc KeyInput[4];
+            k[0] = new KeyInput { type = 1, vk = 0x5B, flags = 1 };
+            k[1] = new KeyInput { type = 1, vk = vk };
+            k[2] = new KeyInput { type = 1, vk = vk, flags = 2 };
+            k[3] = new KeyInput { type = 1, vk = 0x5B, flags = 2 | 1 };
+            SendInput(4, k, sizeof(KeyInput));
+        }
+    }
+
     /// <summary>Windows'un ekran alıntısı aracı; çağıran önce denetim merkezini kapatır ki görüntüde olmasın.</summary>
     public static void Screenshot(Action<Exception> onError) => Task.Run(async () =>
     {

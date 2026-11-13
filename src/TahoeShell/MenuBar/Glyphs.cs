@@ -57,7 +57,7 @@ internal static class Glyphs
     public static readonly Glyph Bluetooth = Square("""<path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="{c}" stroke-width="2.2"/>""");
     public static readonly Glyph Airplane = Square("""<path fill="{c}" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>""");
     public static readonly Glyph Moon = Square("""<path fill="{c}" d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/>""");
-    public static readonly Glyph DarkMode = Square("""<path fill="{c}" d="M12 2a10 10 0 1 0 0 20zM12 4.5v15a7.5 7.5 0 0 1 0-15"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="{c}" stroke-width="1.6"/>""");
+    public static readonly Glyph DarkMode = Square("""<circle cx="12" cy="12" r="8.2" fill="none" stroke="{c}" stroke-width="2"/><path fill="{c}" d="M12 3.8a8.2 8.2 0 0 0 0 16.4z"/>""");
     public static readonly Glyph Screenshot = Square("""<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke="{c}" stroke-width="2" fill="none"/><circle fill="{c}" cx="12" cy="12" r="3"/>""");
     // Spotlight (2. aşama)
     public static readonly Glyph Search = Square("""<circle cx="10.5" cy="10.5" r="6.6" fill="none" stroke="{c}" stroke-width="2.2"/><path d="M15.6 15.6 20.5 20.5" stroke="{c}" stroke-width="2.5" stroke-linecap="round"/>""");
@@ -66,6 +66,12 @@ internal static class Glyphs
     public static readonly Glyph Globe = Square("""<g fill="none" stroke="{c}" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="3.8" ry="9"/><path d="M3 12h18M4.5 7.5h15M4.5 16.5h15"/></g>""");
     public static readonly Glyph Calculator = Square("""<rect x="5" y="2.5" width="14" height="19" rx="3" fill="none" stroke="{c}" stroke-width="1.8"/><rect x="7.8" y="5.3" width="8.4" height="3.6" rx="0.8" fill="{c}"/><g fill="{c}"><circle cx="9" cy="12.6" r="1.1"/><circle cx="12" cy="12.6" r="1.1"/><circle cx="15" cy="12.6" r="1.1"/><circle cx="9" cy="15.8" r="1.1"/><circle cx="12" cy="15.8" r="1.1"/><circle cx="15" cy="15.8" r="1.1"/><circle cx="9" cy="19" r="1.1"/><circle cx="12" cy="19" r="1.1"/><circle cx="15" cy="19" r="1.1"/></g>""");
     public static readonly Glyph Close = Square("""<circle cx="12" cy="12" r="10" fill="{c}" opacity="0.25"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="{c}" stroke-width="2" stroke-linecap="round"/>""");
+    // Denetim merkezi (Tahoe fotoğrafı): AirDrop, Stage Manager, Ekran Yansıtma, Zamanlayıcı
+    public static readonly Glyph AirDrop = Square("""<g fill="none" stroke="{c}" stroke-width="1.9" stroke-linecap="round"><path d="M6.3 17.2a8 8 0 1 1 11.4 0"/><path d="M8.6 14.9a4.8 4.8 0 1 1 6.8 0"/></g><circle cx="12" cy="12.1" r="1.7" fill="{c}"/><path fill="{c}" d="M12 14.6 15 21H9z"/>""");
+    public static readonly Glyph StageManager = Square("""<g fill="{c}"><rect x="2.5" y="6" width="3" height="3" rx="0.8"/><rect x="2.5" y="10.5" width="3" height="3" rx="0.8"/><rect x="2.5" y="15" width="3" height="3" rx="0.8"/></g><rect x="8" y="5.5" width="13.5" height="13" rx="2.5" fill="none" stroke="{c}" stroke-width="1.9"/>""");
+    public static readonly Glyph ScreenMirroring = Square("""<rect x="2.5" y="4" width="14" height="10.5" rx="2" fill="none" stroke="{c}" stroke-width="1.9"/><rect x="7.5" y="9" width="14" height="10.5" rx="2" fill="{c}" fill-opacity="0.25" stroke="{c}" stroke-width="1.9"/>""");
+    public static readonly Glyph Timer = Square("""<circle cx="12" cy="13" r="8" fill="none" stroke="{c}" stroke-width="2"/><path d="M12 13 15.5 9.5" stroke="{c}" stroke-width="2" stroke-linecap="round"/><path d="M10 2.5h4" stroke="{c}" stroke-width="2" stroke-linecap="round"/>""");
+
     public static readonly Glyph Bell = Square("""<path fill="{c}" d="M12 2.5a1.5 1.5 0 0 1 1.5 1.5v.6A6.5 6.5 0 0 1 18.5 11v4l2 2.5v1H3.5v-1l2-2.5v-4a6.5 6.5 0 0 1 5-6.4V4A1.5 1.5 0 0 1 12 2.5zM9.5 20h5a2.5 2.5 0 0 1-5 0z"/>""");
 
     public static readonly Glyph Previous = Square("""<path fill="{c}" d="M11 6v12L3 12zM20 6v12l-8-6z"/>""");

@@ -191,6 +191,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
 
     private void Rebuild()
     {
+        bool wasExpanded = _expanded;
         foreach (var it in _items) DisposeVisual(it);
         _items.Clear();
         _selectable.Clear();
@@ -208,6 +209,8 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _sel = _selectable.Count > 0 ? 0 : -1;
         _contentH = _items.Count == 0 ? 0 : _items.Max(i => i.Pos.Y + i.Size.Y) + 4;
         Layout();
+        if (_shown && !wasExpanded && _expanded) AnimateExpand();
+        else if (_shown && wasExpanded && !_expanded) AnimateCollapse();
     }
 
     private float _y;
@@ -839,23 +842,74 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
 
     protected override void OnDpiChanged(float scale) => Rebuild();
 
-    /// <summary>Açılış: arama kapsülünün ortasından 0,96 → 1 büyüyerek ve solarak (180 ms).</summary>
+    /// <summary>
+    /// Açılış (Tahoe videosu, 60 kare/sn): cam 1,06 → 1 hafifçe küçülerek ve solarak gelir (~120 ms); içerik
+    /// ~70 ms gecikmeyle ~140 ms'de solar.
+    /// </summary>
     private void AnimateIn()
     {
         var c = Host.Compositor;
         float s = Scale;
         Root.CenterPoint = new Vector3((Margin + PanelW / 2) * s, (Margin + FieldH / 2) * s, 0);
-        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.2f, 1.1f), new Vector2(0.4f, 1f));
+        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.25f, 0.1f), new Vector2(0.25f, 1f));
         var scale = c.CreateVector3KeyFrameAnimation();
-        scale.InsertKeyFrame(0, new Vector3(0.96f, 0.96f, 1));
+        scale.InsertKeyFrame(0, new Vector3(1.06f, 1.06f, 1));
         scale.InsertKeyFrame(1, Vector3.One, ease);
-        scale.Duration = TimeSpan.FromMilliseconds(180);
+        scale.Duration = TimeSpan.FromMilliseconds(130);
         var opacity = c.CreateScalarKeyFrameAnimation();
         opacity.InsertKeyFrame(0, 0);
-        opacity.InsertKeyFrame(1, 1, c.CreateLinearEasingFunction());
-        opacity.Duration = TimeSpan.FromMilliseconds(120);
+        opacity.InsertKeyFrame(1, 1, ease);
+        opacity.Duration = TimeSpan.FromMilliseconds(110);
         Root.StartAnimation("Scale", scale);
         Root.StartAnimation("Opacity", opacity);
+        FadeContent(delayMs: 70, ms: 140);
+    }
+
+    /// <summary>Sonuçlar ve arama satırının içeriği gecikmeli solarak gelir (camdan sonra).</summary>
+    private void FadeContent(int delayMs, int ms)
+    {
+        var c = Host.Compositor;
+        foreach (var v in new Windows.UI.Composition.Visual[] { _results, _field })
+        {
+            var a = c.CreateScalarKeyFrameAnimation();
+            a.InsertKeyFrame(0, 0);
+            a.InsertKeyFrame(1, 1, c.CreateLinearEasingFunction());
+            a.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+            a.DelayBehavior = Windows.UI.Composition.AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            a.Duration = TimeSpan.FromMilliseconds(ms);
+            v.StartAnimation("Opacity", a);
+        }
+    }
+
+    /// <summary>
+    /// Kapsülden panele dönüşüm (videoda ~120 ms): panel, kapsül + dairelerin kapladığı genişlikten ve kapsül
+    /// yüksekliğinden başlayıp üst ortadan büyür; içerik ardından solar.
+    /// </summary>
+    private void AnimateExpand()
+    {
+        var c = Host.Compositor;
+        float s = Scale;
+        var v = _panel.Visual;
+        v.CenterPoint = new Vector3(PanelW / 2 * s, 0, 0);
+        float sx = CollapsedWidth / PanelW, sy = Math.Min(1, FieldH / Math.Max(FieldH, PanelHeight));
+        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0f), new Vector2(0.2f, 1f));
+        var scale = c.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0, new Vector3(sx, sy, 1));
+        scale.InsertKeyFrame(1, Vector3.One, ease);
+        scale.Duration = TimeSpan.FromMilliseconds(130);
+        v.StartAnimation("Scale", scale);
+        FadeContent(delayMs: 60, ms: 120);
+    }
+
+    /// <summary>Panelden kapsüle dönüş: kip daireleri solarak geri gelir.</summary>
+    private void AnimateCollapse()
+    {
+        var c = Host.Compositor;
+        var a = c.CreateScalarKeyFrameAnimation();
+        a.InsertKeyFrame(0, 0);
+        a.InsertKeyFrame(1, 1);
+        a.Duration = TimeSpan.FromMilliseconds(140);
+        foreach (var (_, g, _) in _modeButtons) g.Visual.StartAnimation("Opacity", a);
     }
 
     public void Close(bool restoreFocus)

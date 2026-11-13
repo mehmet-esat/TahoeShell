@@ -80,7 +80,8 @@ internal sealed class ControlCenterMain : PanelElement
 
     private readonly Tile _network, _focus;
     private readonly NowPlayingTile _nowPlaying;
-    private readonly CircleTile _bluetooth, _airplane, _dark, _screenshot;
+    private readonly CircleTile _bluetooth, _airDrop, _stage, _mirror, _dark, _calculator, _timer, _screenshot;
+    private readonly EditControlsButton _edit;
     private readonly SliderTile? _volume, _brightness;
 
     public ControlCenterMain(ShellHost host, SystemServices services, ControlCenterWindow window) : base(host)
@@ -95,33 +96,42 @@ internal sealed class ControlCenterMain : PanelElement
         // Bluetooth ve uçak modu macOS Tahoe'daki gibi daire. Bluetooth dairesi ayrıntıyı açar (radyo anahtarı ve
         // cihazlar orada); uçak modu dairesi doğrudan aç/kapa.
         _bluetooth = new CircleTile(host, Glyphs.Bluetooth, false, () => window.ShowView(CcView.Bluetooth));
-        var airplane = services.Airplane;
-        _airplane = new CircleTile(host, Glyphs.Airplane, false, ToggleAirplane);
-        _dark = new CircleTile(host, Glyphs.DarkMode, host.Theme == Core.Theming.ThemeMode.Dark,
+        // Tahoe fotoğrafındaki düzen (kullanıcı isteği 2026-11-14: birebir). Windows karşılıkları:
+        // AirDrop → Yakındaki paylaşım ayarı, Stage Manager → Mission Control, Ekran Yansıtma → Yansıt (Win+K),
+        // alt sıra mavi daireler: karanlık mod, Hesap Makinesi, Saat (zamanlayıcı), ekran görüntüsü.
+        _airDrop = new CircleTile(host, Glyphs.AirDrop, true, () => window.Context.OpenUri("ms-settings:crossdevice"));
+        _stage = new CircleTile(host, Glyphs.StageManager, false, () => { window.Context.Close(); host.RaiseCommand(7); });
+        _mirror = new CircleTile(host, Glyphs.ScreenMirroring, false, () => { window.Context.Close(); SystemToggles.Cast(host.LogError); });
+        _dark = new CircleTile(host, Glyphs.DarkMode, false,
             () =>
             {
                 window.HoldOpenBriefly();
                 SystemToggles.SetDarkMode(host.Theme != Core.Theming.ThemeMode.Dark, host.LogError);
-            });
+            }, accent: true);
+        _calculator = new CircleTile(host, Glyphs.Calculator, false, () => window.Context.OpenUri("calculator:"), accent: true);
+        _timer = new CircleTile(host, Glyphs.Timer, false, () => window.Context.OpenUri("ms-clock:"), accent: true);
         _screenshot = new CircleTile(host, Glyphs.Screenshot, false, () =>
         {
             window.Context.Close();
             SystemToggles.Screenshot(host.LogError);
-        });
+        }, accent: true);
+        _edit = new EditControlsButton(host, "Denetimleri Düzenle", () => { window.Context.Close(); SystemToggles.QuickSettings(host.LogError); });
         // Odak: Windows "Rahatsız Etme"yi değiştirmenin kullanılabilir yolu yok (1c spike) → bildirim ayarları.
         _focus = new Tile(host, Glyphs.Moon, "Odak", null, false,
-            () => window.Context.OpenUri("ms-settings:notifications"), null);
+            () => window.Context.OpenUri("ms-settings:notifications"), () => window.Context.OpenUri("ms-settings:notifications"), chevron: true);
         if (services.Audio is { } audio)
         {
             // Sağdaki yuvarlak düğme ses çıkışı ayrıntısını açar (Tahoe'daki AirPlay düğmesinin yeri).
             _volume = new SliderTile(host, "Ses", audio.Muted ? Glyphs.SpeakerOff : Glyphs.SpeakerLow, Glyphs.Volume,
-                audio.Volume, v => audio.SetVolume(v), () => window.ShowView(CcView.Output));
+                audio.Volume, v => audio.SetVolume(v), () => window.ShowView(CcView.Output),
+                onChevron: () => window.ShowView(CcView.Output));
             audio.Changed += OnAudioChanged;
         }
         if (services.Brightness is { } brightness)
         {
             // Ekran kutusu yalnızca DDC/CI destekleyen monitör varken görünür; açılışta parlaklık bir kez okunur.
-            _brightness = new SliderTile(host, "Ekran", Glyphs.Sun, Glyphs.Sun, brightness.Level, brightness.Set);
+            _brightness = new SliderTile(host, "Ekran", Glyphs.Sun, Glyphs.Sun, brightness.Level, brightness.Set,
+                () => window.Context.OpenUri("ms-settings:display"), Glyphs.Display);
             brightness.Changed += OnBrightnessChanged;
             brightness.Refresh();
         }
@@ -130,14 +140,10 @@ internal sealed class ControlCenterMain : PanelElement
             if (e != null) Visual.Children.InsertAtTop(e.Visual);
 
         if (services.Network is { } net) net.Changed += UpdateNetwork;
-        if (airplane != null) airplane.Changed += UpdateAirplane;
         if (services.Bluetooth is { } bt) bt.Changed += UpdateBluetooth;
         UpdateBluetooth();
         host.ThemeChanged += UpdateDark;
         UpdateNetwork();
-        // Uçak modu bildirimi her zaman gelmez (radyolar zaten kapalıyken): açılışta yeniden oku.
-        airplane?.Refresh();
-        UpdateAirplane();
     }
 
     // ---- Durum ----
@@ -173,18 +179,6 @@ internal sealed class ControlCenterMain : PanelElement
         _ = Run(net.SetWifiRadioAsync(!net.WifiRadioOn), net.RadioGate, () => _network.Dim = false);
     }
 
-    private void UpdateAirplane()
-    {
-        bool on = _services.Airplane?.IsOn ?? false;
-        _airplane.On = on;
-    }
-
-    private void ToggleAirplane()
-    {
-        if (_services.Airplane is not { } air || !air.Gate.TryEnter()) return;
-        _ = Run(air.SetAsync(!air.IsOn), air.Gate, UpdateAirplane);
-    }
-
     private void UpdateBluetooth()
     {
         var bt = _services.Bluetooth;
@@ -192,7 +186,7 @@ internal sealed class ControlCenterMain : PanelElement
         _bluetooth.On = on;
     }
 
-    private void UpdateDark() => _dark.On = Host.Theme == Core.Theming.ThemeMode.Dark;
+    private void UpdateDark() { } // alt sıradaki daire her zaman mavi (Tahoe); tema anında değişir
 
     private void OnAudioChanged()
     {
@@ -201,7 +195,8 @@ internal sealed class ControlCenterMain : PanelElement
         _volume.Slider.Glyph = audio.Muted ? Glyphs.SpeakerOff : Glyphs.SpeakerLow;
     }
 
-    private PanelElement?[] Elements => [_network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _brightness, _volume];
+    private PanelElement?[] Elements =>
+        [_network, _nowPlaying, _bluetooth, _airDrop, _focus, _stage, _mirror, _brightness, _volume, _dark, _calculator, _timer, _screenshot, _edit];
 
     private bool _brightnessShown;
 
@@ -253,12 +248,12 @@ internal sealed class ControlCenterMain : PanelElement
         Place(_nowPlaying, cw + gap, 0, cw);
         float y = th + gap;
         Place(_bluetooth, CircleX(0, 0), y + (th - c) / 2, c);
-        Place(_airplane, CircleX(0, 1), y + (th - c) / 2, c);
+        Place(_airDrop, CircleX(0, 1), y + (th - c) / 2, c);
         y += th + gap;
 
         Place(_focus, 0, y, cw);
-        Place(_dark, CircleX(cw + gap, 0), y + (th - c) / 2, c);
-        Place(_screenshot, CircleX(cw + gap, 1), y + (th - c) / 2, c);
+        Place(_stage, CircleX(cw + gap, 0), y + (th - c) / 2, c);
+        Place(_mirror, CircleX(cw + gap, 1), y + (th - c) / 2, c);
         y += th;
         _brightnessShown = _brightness != null && _services.Brightness?.Supported == true;
         if (_brightness != null) _brightness.Visual.IsVisible = _brightnessShown;
@@ -274,6 +269,16 @@ internal sealed class ControlCenterMain : PanelElement
             Place(_volume, 0, y, w);
             y += _volume.HeightDip;
         }
+        // Alt sıra: dört mavi daire, sütunlarla hizalı.
+        y += gap;
+        Place(_dark, CircleX(0, 0), y, c);
+        Place(_calculator, CircleX(0, 1), y, c);
+        Place(_timer, CircleX(cw + gap, 0), y, c);
+        Place(_screenshot, CircleX(cw + gap, 1), y, c);
+        y += c + 18;
+        _edit.Layout(0, Scale);
+        Place(_edit, (w - _edit.WidthHint) / 2, y, _edit.WidthHint);
+        y += _edit.HeightDip;
         HeightDip = y;
     }
 
@@ -296,7 +301,6 @@ internal sealed class ControlCenterMain : PanelElement
     {
         _disposed = true;
         if (_services.Network is { } net) net.Changed -= UpdateNetwork;
-        if (_services.Airplane is { } air) air.Changed -= UpdateAirplane;
         if (_services.Bluetooth is { } bt) bt.Changed -= UpdateBluetooth;
         if (_services.Audio is { } audio) audio.Changed -= OnAudioChanged;
         if (_services.Brightness is { } brightness) brightness.Changed -= OnBrightnessChanged;
