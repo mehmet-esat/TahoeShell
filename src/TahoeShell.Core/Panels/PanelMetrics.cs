@@ -9,7 +9,7 @@ namespace TahoeShell.Core.Panels;
 public static class PanelMetrics
 {
     public const float PopoverWidth = 310, PopoverRadius = 27, PopoverPad = 10;
-    public const float CcWidth = 281, CcGap = 11, TileHeight = 57, TilePad = 12, TileRadius = 28.5f, TileTextGap = 6;
+    public const float CcWidth = 310, CcGap = 11, TileHeight = 57, TilePad = 12, TileRadius = 28.5f, TileTextGap = 6;
     public const float TileIcon = 34, RowIcon = 28, Circle = 55, Art = 33, ArtRadius = 6;
     public const float SliderTileHeight = 60, ThinTrack = 6, ThinIconSmall = 12, ThinIconLarge = 15, OutputButton = 22;
     public const float RowHeight = 36, RowHeight2 = 42, RowRadius = 10, RowPadX = 9, RowGap = 10;
