@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Taslağı</title>
+<style>
+  :root{--page-bg:#f4f5f9;--page-fg:#1b1d26;--muted:#5d6275;--ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3}}
+  :root[data-theme="dark"]{--page-bg:#12131a;--page-fg:#e9eaf2;--muted:#9a9fb3}
+  body{background:var(--page-bg);color:var(--page-fg);font-family:var(--ui);margin:0;padding:24px 16px}
+  main{max-width:1000px;margin:0 auto;display:grid;gap:14px}
+  h1{font-size:1.4rem;margin:0} p{margin:0;color:var(--muted);line-height:1.5;max-width:74ch}
+  .stage{position:relative;height:330px;border-radius:14px;overflow:hidden;background:linear-gradient(160deg,#5a3d8a,#2a5d8f 55%,#173247)}
+  .glass{background:rgba(34,34,42,.5);backdrop-filter:blur(18px) saturate(150%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 18px 40px rgba(0,0,0,.4)}
+  .dock{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:7px;
+    padding:6px 8px;border-radius:24px}
+  .app{width:52px;height:52px;border-radius:12px;position:relative;flex:none;transition:width .12s,height .12s}
+  .app.dot::after{content:"";position:absolute;left:50%;bottom:-5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#f5f5f7}
+  .sq{background:#fff;display:grid;place-items:center;border-radius:12px}
+  .sq i{width:36px;height:36px;border-radius:6px;background:#1e88e5;display:block}
+  .sep{width:1px;height:46px;background:rgba(255,255,255,.28);margin:0 3px 3px}
+  .label{position:absolute;padding:4px 10px;border-radius:9px;color:#f5f5f7;font:12px var(--ui)}
+  .menu{position:absolute;padding:5px;border-radius:12px;color:#f5f5f7;font:13px var(--ui);min-width:190px}
+  .menu div{padding:4px 12px;border-radius:6px} .menu div.h{opacity:.6;font-size:12px} .menu hr{border:0;height:1px;background:rgba(255,255,255,.15);margin:4px 8px}
+  .menu div.sel{background:#2f6bff}
+  @media (max-width:640px){.app{width:34px;height:34px}.dock{gap:4px}.menu{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Dock (1d)</h1>
+  <p>Cam hap, ikon 52 DIP, aralık 7, iç boşluk 6/8, köşe 24; büyüme en fazla 1,75× kosinüs eğrisiyle (etki yarıçapı 3 ikon). Çalışanların altında 4 DIP nokta. Üstüne gelince ad etiketi (cam baloncuk, ikonun üstünde). Sağ tık menüsü ikonun üstünde açılır. Klasörde ikonu olmayan uygulama: beyaz squircle içinde Windows'un büyük ikonu (%70). Ayırıcıdan sonra Çöp Kutusu.</p>
+  <div class="stage">
+    <div class="menu glass" style="left:calc(50% - 150px);bottom:120px">
+      <div class="h">Açık pencereler</div><div>Belgeler — Dosya Gezgini</div><hr><div class="sel">Dock'tan Kaldır</div><div>Dosya Konumunda Göster</div><hr><div>Çıkış</div>
+    </div>
+    <div class="label glass" style="left:calc(50% - 128px);bottom:96px">Dosya Gezgini</div>
+    <div class="dock glass">
+      <span class="app dot" style="background:linear-gradient(#ffd54f,#f9a825)"></span>
+      <span class="app" style="width:78px;height:78px;background:linear-gradient(#4fc3f7,#0277bd)"></span>
+      <span class="app dot" style="width:64px;height:64px;background:#5865f2"></span>
+      <span class="app" style="background:linear-gradient(#1b2838,#2a475e)"></span>
+      <span class="app sq dot"><i></i></span>
+      <span class="sep"></span>
+      <span class="app" style="background:linear-gradient(#cfd8dc,#90a4ae)"></span>
+    </div>
+  </div>
+</main>
+</body>
+</html>
