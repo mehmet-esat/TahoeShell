@@ -34,12 +34,19 @@ internal sealed class AirplaneService : IDisposable
     {
         try
         {
+            // Liste arka planda kurulur, UI iş parçacığında atanır (Refresh onu UI'da okur).
+            var found = new List<Radio>();
             if (await Radio.RequestAccessAsync() == RadioAccessStatus.Allowed)
-                foreach (var r in await Radio.GetRadiosAsync())
+                foreach (var r in await Radio.GetRadiosAsync()) found.Add(r);
+            _host.Post(() =>
+            {
+                if (_disposed) return;
+                foreach (var r in found)
                 {
                     _radios.Add(r);
                     r.StateChanged += OnRadioChanged;
                 }
+            });
         }
         catch (Exception e) { _host.LogError(e); }
         _host.Post(Refresh);
@@ -72,7 +79,13 @@ internal sealed class AirplaneService : IDisposable
             catch (Exception e) { _host.LogError(e); }
         }
         if (!done) await SetRadiosAsync(on);
-        await Task.Delay(400); // Windows radyoları sırayla kapatır/açar
+        // Windows değişikliği gecikmeli uygular (spike: 1,5 sn sonra okundu) ve radyolar zaten kapalıysa hiçbir radyo
+        // bildirimi gelmez: istenen duruma ulaşana kadar birkaç kez oku.
+        foreach (int delay in (int[])[250, 500, 1000, 2000])
+        {
+            await Task.Delay(delay);
+            if (ReadSystem() == on) break;
+        }
         _host.Post(Refresh);
     }
 

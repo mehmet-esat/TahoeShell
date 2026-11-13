@@ -25,16 +25,21 @@ internal sealed class NetworkService : IDisposable
     private Radio? _radio;
     private Dictionary<string, WiFiAvailableNetwork> _available = [];
     private bool _disposed;
+    private volatile bool _locationDenied;
+    private int _wifiGeneration;
 
     public bool EthernetUp { get; private set; }
     public string EthernetAlias { get; private set; } = "Ethernet";
     public ulong EthernetSpeedBps { get; private set; }
-    public bool WifiAvailable => _adapter != null;
+    /// <summary>Wi‑Fi radyosu ya da bağdaştırıcısı var (konum izni olmasa da radyo açılıp kapatılabilir).</summary>
+    public bool WifiAvailable => _adapter != null || _radio != null;
     public bool WifiRadioOn { get; private set; }
+    /// <summary>Bir Wi‑Fi ağına bağlı. SSID konum izni olmadan okunamayabilir; bağlılık ondan bağımsız.</summary>
+    public bool WifiConnected { get; private set; }
     public string? ConnectedSsid { get; private set; }
     public int ConnectedBars { get; private set; }
     public IReadOnlySet<string> Profiles { get; private set; } = new HashSet<string>();
-    public NetworkGlyph Glyph => NetworkRules.Glyph(EthernetUp, ConnectedSsid != null, ConnectedBars, WifiRadioOn);
+    public NetworkGlyph Glyph => NetworkRules.Glyph(EthernetUp, WifiConnected, ConnectedBars, WifiRadioOn);
 
     public event Action? Changed;
 
@@ -53,15 +58,7 @@ internal sealed class NetworkService : IDisposable
     {
         try
         {
-            if (await WiFiAdapter.RequestAccessAsync() == WiFiAccessStatus.Allowed)
-            {
-                var adapters = await WiFiAdapter.FindAllAdaptersAsync();
-                if (adapters.Count > 0)
-                {
-                    _adapter = adapters[0];
-                    _adapter.AvailableNetworksChanged += OnAvailableNetworksChanged;
-                }
-            }
+            await TryFindAdapterAsync();
             if (await Radio.RequestAccessAsync() == RadioAccessStatus.Allowed)
             {
                 foreach (var r in await Radio.GetRadiosAsync())
@@ -75,6 +72,40 @@ internal sealed class NetworkService : IDisposable
         }
         catch (Exception e) { _host.LogError(e); }
         await RefreshWifiAsync();
+    }
+
+    /// <summary>
+    /// Wi‑Fi bağdaştırıcısını bulur. Konum izni yoksa (24H2+) erişim reddedilir: durum not edilir ve panel her
+    /// açılışta yeniden dener, böylece izin sonradan verilirse kabuğu yeniden başlatmak gerekmez.
+    /// </summary>
+    private async Task<bool> TryFindAdapterAsync()
+    {
+        if (_adapter != null) return true;
+        try
+        {
+            if (await WiFiAdapter.RequestAccessAsync() != WiFiAccessStatus.Allowed)
+            {
+                _locationDenied = true;
+                return false;
+            }
+            _locationDenied = false;
+            var adapters = await WiFiAdapter.FindAllAdaptersAsync();
+            if (adapters.Count == 0) return false;
+            var a = adapters[0];
+            if (Interlocked.CompareExchange(ref _adapter, a, null) is null)
+                a.AvailableNetworksChanged += OnAvailableNetworksChanged;
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            _locationDenied = true;
+            return false;
+        }
+        catch (Exception e)
+        {
+            _host.LogError(e);
+            return false;
+        }
     }
 
     // ---- Kablolu ----
@@ -109,18 +140,27 @@ internal sealed class NetworkService : IDisposable
 
     private async Task RefreshWifiAsync()
     {
+        // Yenilemeler üç bildirimden aynı anda başlayabilir: yalnızca en son başlayanın sonucu uygulanır, yoksa
+        // eski bir okuma (radyo hâlâ açıkken) yenisinin üstüne yazıp anahtarı yanlış bırakabilirdi.
+        int gen = Interlocked.Increment(ref _wifiGeneration);
         bool radioOn = _radio?.State == RadioState.On;
+        bool connected = false;
         string? ssid = null;
         int bars = 0;
         try
         {
-            if (_adapter != null && radioOn)
+            if (radioOn || _radio is null)
             {
-                var profile = await _adapter.NetworkAdapter.GetConnectedProfileAsync();
+                // Bağdaştırıcı yoksa (konum izni yok) bağlılık sistemin internet profilinden okunur.
+                var profile = _adapter != null
+                    ? await _adapter.NetworkAdapter.GetConnectedProfileAsync()
+                    : NetworkInformation.GetInternetConnectionProfile();
                 if (profile is { IsWlanConnectionProfile: true })
                 {
-                    ssid = profile.WlanConnectionProfileDetails.GetConnectedSsid();
+                    connected = true;
                     bars = profile.GetSignalBars() ?? 0;
+                    try { ssid = profile.WlanConnectionProfileDetails.GetConnectedSsid(); }
+                    catch (Exception) { ssid = null; } // izin yoksa SSID okunamaz; bağlılık yine doğru
                 }
             }
         }
@@ -128,17 +168,19 @@ internal sealed class NetworkService : IDisposable
         var profiles = ReadProfiles();
         _host.Post(() =>
         {
-            if (_disposed) return;
-            var before = (WifiRadioOn, ConnectedSsid, ConnectedBars, EthernetUp, EthernetAlias, EthernetSpeedBps);
-            WifiRadioOn = radioOn;
-            ConnectedSsid = string.IsNullOrEmpty(ssid) ? null : ssid;
-            ConnectedBars = bars;
+            if (_disposed || gen != Volatile.Read(ref _wifiGeneration)) return;
+            var before = (WifiRadioOn, WifiConnected, ConnectedSsid, ConnectedBars, EthernetUp, EthernetAlias, EthernetSpeedBps);
+            // Radyo durumu UI iş parçacığında yeniden okunur: SetStateAsync'ten hemen sonraki okuma gecikebilir.
+            WifiRadioOn = _radio?.State == RadioState.On;
+            WifiConnected = connected && (WifiRadioOn || _radio is null);
+            ConnectedSsid = WifiConnected && !string.IsNullOrEmpty(ssid) ? ssid : null;
+            ConnectedBars = WifiConnected ? bars : 0;
             ReadEthernet();
             bool profilesChanged = !Profiles.SetEquals(profiles);
             Profiles = profiles;
             // Ağ bildirimleri sık gelir (sanal bağdaştırıcılar dahil); yalnızca gerçek değişiklik bildirilir ki
             // açık panel boşuna yeniden kurulmasın (yeniden kurulum basılı tıklamayı düşürür).
-            if (profilesChanged || before != (WifiRadioOn, ConnectedSsid, ConnectedBars, EthernetUp, EthernetAlias, EthernetSpeedBps))
+            if (profilesChanged || before != (WifiRadioOn, WifiConnected, ConnectedSsid, ConnectedBars, EthernetUp, EthernetAlias, EthernetSpeedBps))
                 Changed?.Invoke();
         });
     }
@@ -187,8 +229,9 @@ internal sealed class NetworkService : IDisposable
     /// </summary>
     public async Task<WifiScan> ScanAsync(bool fresh = true)
     {
-        if (_adapter is null) return new WifiScan(new([], []), LocationDenied: false, NoAdapter: true);
-        if (_radio?.State != RadioState.On) return new WifiScan(new([], []), false, false);
+        if (_radio != null && _radio.State != RadioState.On) return new WifiScan(new([], []), false, false);
+        if (!await TryFindAdapterAsync() || _adapter is null)
+            return new WifiScan(new([], []), LocationDenied: _locationDenied, NoAdapter: !_locationDenied);
         try
         {
             if (await WiFiAdapter.RequestAccessAsync() != WiFiAccessStatus.Allowed)

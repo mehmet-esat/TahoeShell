@@ -87,13 +87,19 @@ internal sealed class SoundPanel : PanelStack
             && _rows.Select(r => r.Device).SequenceEqual(_audio.Outputs);
         if (!sameDevices)
         {
-            Build();
-            _ctx.Relayout();
+            _ctx.AfterRelease(RebuildNow);
             return;
         }
         _slider.Value = _audio.Volume;
         _slider.Glyph = VolumeGlyph;
         UpdateRows();
+    }
+
+    private void RebuildNow()
+    {
+        if (IsDisposed) return;
+        Build();
+        _ctx.Relayout();
     }
 
     public override void Dispose()

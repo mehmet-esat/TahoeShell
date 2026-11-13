@@ -99,6 +99,12 @@ internal sealed class BluetoothPanel : PanelStack
             _header.On = _bt.RadioOn;
             return;
         }
+        _ctx.AfterRelease(RebuildNow);
+    }
+
+    private void RebuildNow()
+    {
+        if (_disposed) return;
         Build();
         _ctx.Relayout();
     }

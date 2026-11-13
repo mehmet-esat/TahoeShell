@@ -187,7 +187,9 @@ internal sealed class NetworkPanel : PanelStack
         if (_net.WifiRadioOn && _scan is null) Rescan();
     }
 
-    private void Rebuild()
+    private void Rebuild() => _ctx.AfterRelease(RebuildNow);
+
+    private void RebuildNow()
     {
         if (_disposed) return;
         Build();

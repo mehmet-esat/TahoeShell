@@ -61,6 +61,14 @@ internal sealed unsafe class TextVisual : IDisposable
 
     private float _maxWidthDip;
 
+    /// <summary>
+    /// true: <see cref="MaxWidthDip"/>'e sığmayan metin sözcük sınırından alt satıra geçer (denetim merkezi kutu
+    /// başlıkları, macOS gibi); tek sözcük yine "…" ile kısaltılır.
+    /// </summary>
+    public bool Wrap { get => _wrap; set { if (_wrap != value) { _wrap = value; Redraw(); } } }
+
+    private bool _wrap;
+
     /// <summary>Menü çubuğu için hafif, bulanık metin gölgesi (taslak: 0 0 6px rgba(0,0,0,.18)).</summary>
     public bool Shadow
     {
@@ -97,7 +105,7 @@ internal sealed unsafe class TextVisual : IDisposable
             if (_maxWidthDip > 0)
             {
                 maxWidth = _maxWidthDip * _scale;
-                fmt->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP);
+                fmt->SetWordWrapping(_wrap ? DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_WHOLE_WORD : DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP);
                 dw->CreateEllipsisTrimmingSign(fmt, &ellipsis);
                 var trimming = new DWRITE_TRIMMING { granularity = DWRITE_TRIMMING_GRANULARITY.DWRITE_TRIMMING_GRANULARITY_CHARACTER };
                 fmt->SetTrimming(&trimming, ellipsis);

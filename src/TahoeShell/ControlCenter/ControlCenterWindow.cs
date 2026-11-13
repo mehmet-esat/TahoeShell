@@ -109,14 +109,15 @@ internal sealed class ControlCenterMain : PanelElement
             () => window.Context.OpenUri("ms-settings:notifications"), null);
         if (services.Audio is { } audio)
         {
-            _volume = new SliderTile(host, "Ses", audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume, audio.Volume,
-                v => audio.SetVolume(v), () => window.ShowView(CcView.Output));
+            // Sağdaki yuvarlak düğme ses çıkışı ayrıntısını açar (Tahoe'daki AirPlay düğmesinin yeri).
+            _volume = new SliderTile(host, "Ses", audio.Muted ? Glyphs.SpeakerOff : Glyphs.SpeakerLow, Glyphs.Volume,
+                audio.Volume, v => audio.SetVolume(v), () => window.ShowView(CcView.Output));
             audio.Changed += OnAudioChanged;
         }
         if (services.Brightness is { } brightness)
         {
             // Ekran kutusu yalnızca DDC/CI destekleyen monitör varken görünür; açılışta parlaklık bir kez okunur.
-            _brightness = new SliderTile(host, "Ekran", Glyphs.Sun, brightness.Level, brightness.Set);
+            _brightness = new SliderTile(host, "Ekran", Glyphs.Sun, Glyphs.Sun, brightness.Level, brightness.Set);
             brightness.Changed += OnBrightnessChanged;
             brightness.Refresh();
         }
@@ -130,6 +131,8 @@ internal sealed class ControlCenterMain : PanelElement
         UpdateBluetooth();
         host.ThemeChanged += UpdateDark;
         UpdateNetwork();
+        // Uçak modu bildirimi her zaman gelmez (radyolar zaten kapalıyken): açılışta yeniden oku.
+        airplane?.Refresh();
         UpdateAirplane();
     }
 
@@ -148,7 +151,7 @@ internal sealed class ControlCenterMain : PanelElement
         else
         {
             _network.Title = "Wi‑Fi";
-            _network.Subtitle = net.ConnectedSsid ?? (net.WifiRadioOn ? "Bağlı değil" : "Kapalı");
+            _network.Subtitle = net.ConnectedSsid ?? (net.WifiConnected ? "Bağlı" : net.WifiRadioOn ? "Bağlı değil" : "Kapalı");
             _network.On = net.WifiRadioOn;
         }
     }
@@ -206,7 +209,7 @@ internal sealed class ControlCenterMain : PanelElement
     {
         if (_services.Audio is not { } audio || _volume is null) return;
         _volume.Slider.Value = audio.Volume;
-        _volume.Slider.Glyph = audio.Muted ? Glyphs.SpeakerOff : Glyphs.Volume;
+        _volume.Slider.Glyph = audio.Muted ? Glyphs.SpeakerOff : Glyphs.SpeakerLow;
     }
 
     private PanelElement?[] Elements => [_network, _nowPlaying, _bluetooth, _airplane, _dark, _screenshot, _focus, _brightness, _volume];
@@ -243,7 +246,7 @@ internal sealed class ControlCenterMain : PanelElement
     {
         _placed.Clear();
         float gap = PanelMetrics.CcGap, w = WidthDip, cw = (w - gap) / 2;
-        float th = 2 * PanelMetrics.TilePad + PanelMetrics.TileIcon;
+        float th = PanelMetrics.TileHeight;
 
         Place(_network, 0, 0, cw);
         _nowPlaying.FixedHeight = 2 * th + gap;
@@ -278,7 +281,7 @@ internal sealed class ControlCenterMain : PanelElement
 
     public override void Recolor()
     {
-        foreach (var (e, _) in _placed) e.Recolor();
+        foreach (var e in Elements) e?.Recolor();
     }
 
     public override PanelElement? HitTest(Vector2 local)

@@ -11,12 +11,12 @@ using Windows.UI.Composition;
 namespace TahoeShell.ControlCenter.Tiles;
 
 /// <summary>
-/// Şu an çalan kutusu (taslak .np, iki satır yüksekliğinde): üstte kapak, başlık ve alt satır; altta geri,
-/// oynat/duraklat ve ileri. Kapak yoksa taslaktaki degrade. Oturum yokken düğmeler soluk ve tıklanmaz.
+/// Şu an çalan kutusu (macOS Tahoe, iki kutu yüksekliğinde): sol üstte kapak, altında başlık ve sanatçı, en altta
+/// geri, oynat/duraklat ve ileri. Kapak yoksa taslaktaki degrade. Oturum yokken düğmeler soluk ve tıklanmaz.
 /// </summary>
 internal sealed class NowPlayingTile : GlassTile
 {
-    private const float ControlSize = 22, TextGap = 10, ControlHit = 36;
+    private const float ControlSize = 25, ControlHit = 36, TitleTop = 52, LineStep = 15, ControlsFromBottom = 23;
 
     private readonly MediaService _media;
     private readonly ContainerVisual _artHost;
@@ -48,7 +48,7 @@ internal sealed class NowPlayingTile : GlassTile
         _artHost.Children.InsertAtTop(_gradient);
 
         _title = new TextVisual(host, "", PanelMetrics.TileTitleText, FontWeight.Semibold, default);
-        _sub = new TextVisual(host, "", PanelMetrics.TileSubText, FontWeight.Regular, default);
+        _sub = new TextVisual(host, "", PanelMetrics.TileSubText, FontWeight.Semibold, default);
         Content.Children.InsertAtTop(_title.Visual);
         Content.Children.InsertAtTop(_sub.Visual);
 
@@ -92,13 +92,13 @@ internal sealed class NowPlayingTile : GlassTile
     }
 
     private float ArtX => PanelMetrics.TilePad;
-    private float ArtY => PanelMetrics.TilePad;
+    private float ArtY => PanelMetrics.TilePad + 1;
 
     private Vector2 ButtonCenter(int i)
     {
         // Taslak .ctl: justify-content:space-around → her düğme eşit genişlikte bir hücrenin ortasında.
         float pad = PanelMetrics.TilePad, cell = (WidthDip - 2 * pad) / 3;
-        return new Vector2(pad + cell * (i + 0.5f), HeightDip - pad - ControlSize / 2);
+        return new Vector2(pad + cell * (i + 0.5f), HeightDip - ControlsFromBottom);
     }
 
     protected override void LayoutContent()
@@ -111,15 +111,12 @@ internal sealed class NowPlayingTile : GlassTile
         _gradient.Size = new Vector2(Px(a));
         if (_art != null) _art.Scale = Scale;
 
-        float x = ArtX + a + TextGap, max = WidthDip - x - PanelMetrics.TilePad + 4;
+        float x = PanelMetrics.TilePad + 1, max = WidthDip - 2 * PanelMetrics.TilePad;
         _title.Scale = _sub.Scale = Scale;
         _title.MaxWidthDip = _sub.MaxWidthDip = max;
-        bool sub = _sub.Text.Length > 0;
-        float total = _title.SizeDip.Y + (sub ? _sub.SizeDip.Y - 2 : 0);
-        float y = ArtY + (a - total) / 2;
-        _title.Visual.Offset = PxOffset(x, y);
-        _sub.Visual.Offset = PxOffset(x, y + _title.SizeDip.Y - 2);
-        _sub.Visual.IsVisible = sub;
+        _title.Visual.Offset = PxOffset(x, TitleTop);
+        _sub.Visual.Offset = PxOffset(x, TitleTop + LineStep);
+        _sub.Visual.IsVisible = _sub.Text.Length > 0;
 
         for (int i = 0; i < 3; i++)
         {

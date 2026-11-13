@@ -59,7 +59,14 @@ internal abstract class PanelElement : IDisposable
 
     protected static Rgba WithAlpha(Rgba c, byte a) => new(c.R, c.G, c.B, (byte)(c.A * a / 255));
 
-    public virtual void Dispose() => Visual.Dispose();
+    /// <summary>Atıldı mı (panel penceresi basılı öğeyi yeniden düzende tutup tutmayacağına buna göre karar verir).</summary>
+    public bool IsDisposed { get; private set; }
+
+    public virtual void Dispose()
+    {
+        IsDisposed = true;
+        Visual.Dispose();
+    }
 }
 
 /// <summary>Düz renkli yuvarlak dikdörtgen (satır vurgusu, simge dairesi, kaydırıcı izi).</summary>

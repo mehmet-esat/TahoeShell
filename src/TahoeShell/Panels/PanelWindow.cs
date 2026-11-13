@@ -17,7 +17,11 @@ namespace TahoeShell.Panels;
 internal sealed record PanelPlacement(MonitorInfo Monitor, int AnchorRightPx, int BarBottomPx, HWND PreviousForeground);
 
 /// <summary>Panel içeriğinin pencereye erişimi: kapatma, bağlantı açma, yeniden yerleşim.</summary>
-internal sealed record PanelContext(Action Close, Action<string> OpenUri, Action Relayout);
+/// <param name="AfterRelease">
+/// İçeriği yeniden kurmak isteyen kod bunu kullanır: fare düğmesi basılıyken yeniden kurulum bırakılana kadar
+/// ertelenir, yoksa hemen çalışır. Basılı öğe atılırsa tıklama kaybolurdu (ilk tıklamanın kaybolması).
+/// </param>
+internal sealed record PanelContext(Action Close, Action<string> OpenUri, Action Relayout, Action<Action> AfterRelease);
 
 /// <summary>
 /// Menü çubuğu simgesinin altında açılan cam panel (ağ, ses) ve denetim merkezinin tabanı. Odak alır (Esc için);
@@ -73,7 +77,7 @@ internal class PanelWindow : SurfaceWindow
             _glass = new GlassSurface(host, new GlassShape.RoundedRect(PanelMetrics.PopoverRadius));
             _frame.Children.InsertAtTop(_glass.Visual);
         }
-        Context = new PanelContext(() => Close(restoreFocus: true), OpenUri, Relayout);
+        Context = new PanelContext(() => Close(restoreFocus: true), OpenUri, Relayout, AfterRelease);
         host.ThemeChanged += OnThemeChanged;
     }
 
@@ -101,13 +105,38 @@ internal class PanelWindow : SurfaceWindow
 
     private float Pad => _glassBackground ? PanelMetrics.PopoverPad : 0;
 
+    private readonly List<Action> _deferred = [];
+
+    private void AfterRelease(Action rebuild)
+    {
+        if (_pressed is null || _pressed.IsDisposed)
+        {
+            rebuild();
+            return;
+        }
+        if (!_deferred.Contains(rebuild)) _deferred.Add(rebuild);
+    }
+
+    private void RunDeferred()
+    {
+        if (_deferred.Count == 0) return;
+        var actions = _deferred.ToArray();
+        _deferred.Clear();
+        foreach (var a in actions)
+        {
+            if (_closing) return;
+            a();
+        }
+    }
+
     /// <summary>İçeriğin yüksekliği değişince (satır eklendi, ikinci satır geldi) pencereyi yeniden boyutlandırır.</summary>
     public void Relayout()
     {
         if (_content is null || _closing) return;
-        // İçerik yeniden kurulmuş olabilir: eski (atılmış) öğelere dokunmadan vurgu ve basılı durumu bırak.
+        // İçerik yeniden kurulmuş olabilir: eski (atılmış) öğelere dokunmadan vurguyu bırak. Basılı öğe hâlâ
+        // yaşıyorsa (yeniden kurulum bırakılana kadar ertelenir) basış sürer; atılmışsa bırakılır.
         _hover = null;
-        if (_pressed != null) { _pressed = null; PInvoke.ReleaseCapture(); }
+        if (_pressed is { IsDisposed: true }) { _pressed = null; PInvoke.ReleaseCapture(); }
         float s = Scale;
         var mon = _place.Monitor.Bounds;
         _content.OriginDip = Vector2.Zero;
@@ -280,6 +309,7 @@ internal class PanelWindow : SurfaceWindow
                     _pressed = null;
                     PInvoke.ReleaseCapture();
                     p.OnRelease(Local(p, x, y), HitAt(x, y) == p);
+                    RunDeferred();
                     if (!_closing) SetHover(HitAt(x, y));
                 }
                 return 0;
@@ -289,6 +319,7 @@ internal class PanelWindow : SurfaceWindow
                 {
                     _pressed = null;
                     lost.OnRelease(new Vector2(-1, -1), inside: false);
+                    RunDeferred();
                 }
                 return 0;
 

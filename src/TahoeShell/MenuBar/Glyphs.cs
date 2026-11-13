@@ -62,5 +62,9 @@ internal static class Glyphs
     public static readonly Glyph Play = Square("""<path fill="{c}" d="M7 4l13 8-13 8z"/>""");
     public static readonly Glyph Pause = Square("""<path fill="{c}" d="M6 4h4v16H6zM14 4h4v16h-4z"/>""");
     public static readonly Glyph Next = Square("""<path fill="{c}" d="M13 6v12l8-6zM4 6v12l8-6z"/>""");
+    // Denetim merkezi ince kaydırıcısının uçları (macOS Tahoe: solda dalgasız, sağda dalgalı hoparlör).
+    public static readonly Glyph SpeakerLow = Bar("""<path fill="{c}" d="M3 6h4l5-4v14l-5-4H3z"/>""");
+    // Ses çıkışı düğmesi (Tahoe'daki AirPlay düğmesinin yeri): halkalar ve altta üçgen.
+    public static readonly Glyph AudioOutput = Square("""<path d="M7.5 16.5a6.5 6.5 0 1 1 9 0" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round"/><path d="M9.6 13.6a3.2 3.2 0 1 1 4.8 0" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round"/><path fill="{c}" d="M7.5 21h9L12 15.5z"/>""");
     public static readonly Glyph SpeakerOff = Bar("""<path fill="{c}" d="M3 6h4l5-4v14l-5-4H3z"/><path stroke="{c}" stroke-width="1.8" stroke-linecap="round" d="M15 6l6 6M21 6l-6 6"/>""");
 }

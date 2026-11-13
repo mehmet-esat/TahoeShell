@@ -67,11 +67,12 @@ internal sealed class Tile : GlassTile
         float g = MathF.Round(PanelMetrics.TileIcon * 0.55f);
         _icon = new IconVisual(host, glyph, default, new Vector2(g * glyph.WidthDip / glyph.HeightDip, g));
         Content.Children.InsertAtTop(_icon.Visual);
-        _title = new TextVisual(host, title, PanelMetrics.TileTitleText, FontWeight.Semibold, default);
+        _title = new TextVisual(host, title, PanelMetrics.TileTitleText, FontWeight.Semibold, default) { Wrap = true };
         Content.Children.InsertAtTop(_title.Visual);
         if (subtitle != null)
         {
-            _sub = new TextVisual(host, subtitle, PanelMetrics.TileSubText, FontWeight.Regular, default);
+            // macOS Tahoe: alt satır başlıkla aynı boyut ve kalınlıkta, biraz soluk.
+            _sub = new TextVisual(host, subtitle, PanelMetrics.TileSubText, FontWeight.Semibold, default);
             Content.Children.InsertAtTop(_sub.Visual);
         }
         if (chevron)
@@ -90,28 +91,31 @@ internal sealed class Tile : GlassTile
     /// <summary>İşlem sürerken simge dairesi soluk.</summary>
     public bool Dim { get => _dim; set { _dim = value; Recolor(); } }
 
-    protected override float MeasureHeight() => 2 * PanelMetrics.TilePad + PanelMetrics.TileIcon;
+    protected override float MeasureHeight() => PanelMetrics.TileHeight;
 
     private float IconX => PanelMetrics.TilePad;
+    private float IconY => (HeightDip - PanelMetrics.TileIcon) / 2;
+
+    private const float LineOverlap = 3; // Tahoe'da başlık ve alt satır sıkı
 
     protected override void LayoutContent()
     {
         float d = PanelMetrics.TileIcon, pad = PanelMetrics.TilePad, h = HeightDip;
-        _iconBg.Set(new Vector2(Px(IconX), Px(pad)), new Vector2(Px(d)), Px(d / 2));
+        _iconBg.Set(new Vector2(Px(IconX), Px(IconY)), new Vector2(Px(d)), Px(d / 2));
         _icon.Scale = Scale;
-        _icon.Visual.Offset = PxOffset(IconX + (d - _icon.SizeDip.X) / 2, pad + (d - _icon.SizeDip.Y) / 2);
-        float x = IconX + d + 10;
-        // Oksuz kutuda yazı sağ kenara kadar uzayabilir ("Uçak Modu" dar sütuna sığsın).
-        float max = WidthDip - x - (_chevron != null ? pad + PanelMetrics.GlyphSmall + 2 : 6);
+        _icon.Visual.Offset = PxOffset(IconX + (d - _icon.SizeDip.X) / 2, IconY + (d - _icon.SizeDip.Y) / 2);
+        float x = IconX + d + PanelMetrics.TileTextGap;
+        // Dar sütunda başlık sözcük sınırından ikinci satıra iner ("Uçak / Modu"), macOS'taki gibi.
+        float max = WidthDip - x - (_chevron != null ? pad + PanelMetrics.GlyphSmall + 2 : 8);
         _title.Scale = Scale;
         _title.MaxWidthDip = max;
         if (_sub != null)
         {
             _sub.Scale = Scale;
             _sub.MaxWidthDip = max;
-            float total = _title.SizeDip.Y + _sub.SizeDip.Y - 2;
+            float total = _title.SizeDip.Y + _sub.SizeDip.Y - LineOverlap;
             _title.Visual.Offset = PxOffset(x, (h - total) / 2);
-            _sub.Visual.Offset = PxOffset(x, (h - total) / 2 + _title.SizeDip.Y - 2);
+            _sub.Visual.Offset = PxOffset(x, (h - total) / 2 + _title.SizeDip.Y - LineOverlap);
         }
         else _title.Visual.Offset = PxOffset(x, (h - _title.SizeDip.Y) / 2);
         if (_chevron != null)
@@ -133,8 +137,8 @@ internal sealed class Tile : GlassTile
 
     private bool InIcon(Vector2 p)
     {
-        float d = PanelMetrics.TileIcon, pad = PanelMetrics.TilePad;
-        return Vector2.Distance(p, new Vector2(IconX + d / 2, pad + d / 2)) <= d / 2 + 4;
+        float d = PanelMetrics.TileIcon;
+        return Vector2.Distance(p, new Vector2(IconX + d / 2, IconY + d / 2)) <= d / 2 + 4;
     }
 
     public override PanelElement? HitTest(Vector2 local) => Contains(local) && (_onIcon != null || _onTile != null) ? this : null;
@@ -214,81 +218,218 @@ internal sealed class CircleTile : GlassTile
     }
 }
 
-/// <summary>Kaydırıcı kutusu (taslak .tile.span2): başlık, altında kaydırıcı, isteğe bağlı ok (ayrıntı).</summary>
+/// <summary>
+/// Kaydırıcı kutusu (macOS Tahoe "Display"/"Sound"): başlık, altında iki ucunda simge olan ince kaydırıcı ve
+/// isteğe bağlı ses çıkışı düğmesi (Tahoe'daki AirPlay düğmesinin yerinde; ayrıntıyı açar).
+/// </summary>
 internal sealed class SliderTile : GlassTile
 {
-    private const float TitleGap = 8.7f;
+    private const float TitleTop = 9, SliderCenter = 38, OutputGap = 10, OutputGlyph = 14;
 
     private readonly TextVisual _title;
-    private readonly IconVisual? _chevron;
-    private readonly Action? _onChevron;
+    private readonly RoundRect? _outputBg;
+    private readonly IconVisual? _outputIcon;
+    private readonly Action? _onOutput;
+    private bool _outputPressed;
 
-    public SliderTile(ShellHost host, string title, Glyphs.Glyph glyph, float value, Action<float> onChange, Action? onChevron = null)
+    public SliderTile(ShellHost host, string title, Glyphs.Glyph leftIcon, Glyphs.Glyph rightIcon, float value,
+        Action<float> onChange, Action? onOutput = null)
         : base(host, new GlassShape.RoundedRect(PanelMetrics.TileRadius))
     {
-        _onChevron = onChevron;
+        _onOutput = onOutput;
         _title = new TextVisual(host, title, PanelMetrics.TileTitleText, FontWeight.Semibold, default);
         Content.Children.InsertAtTop(_title.Visual);
-        Slider = new SliderRow(host, glyph, value, onChange, compact: true);
+        Slider = new ThinSlider(host, leftIcon, rightIcon, value, onChange);
         Content.Children.InsertAtTop(Slider.Visual);
-        if (onChevron != null)
+        if (onOutput != null)
         {
-            _chevron = new IconVisual(host, Glyphs.Chevron, default, new Vector2(PanelMetrics.GlyphSmall));
-            Content.Children.InsertAtTop(_chevron.Visual);
+            _outputBg = new RoundRect(C);
+            Content.Children.InsertAtTop(_outputBg.Visual);
+            _outputIcon = new IconVisual(host, Glyphs.AudioOutput, default, new Vector2(OutputGlyph));
+            Content.Children.InsertAtTop(_outputIcon.Visual);
         }
         Recolor();
     }
 
-    public SliderRow Slider { get; }
+    public ThinSlider Slider { get; }
 
-    private float SliderY => PanelMetrics.TilePad + _title.SizeDip.Y + TitleGap - 4;
-    private float SliderW => WidthDip - 2 * PanelMetrics.TilePad - (_chevron != null ? PanelMetrics.GlyphSmall + 8 : 0);
+    private static float Pad => PanelMetrics.TilePad + 1;
+    private static float SliderX => Pad;
+    private static float SliderY => SliderCenter - ThinSlider.Height / 2;
+    private float OutputX => WidthDip - PanelMetrics.TilePad - PanelMetrics.OutputButton;
+    private float SliderW => (_onOutput != null ? OutputX - OutputGap : WidthDip - Pad) - SliderX;
 
-    protected override float MeasureHeight()
-    {
-        _title.Scale = Scale;
-        return SliderY + PanelMetrics.SliderH + PanelMetrics.TilePad;
-    }
+    protected override float MeasureHeight() => PanelMetrics.SliderTileHeight;
 
     protected override void LayoutContent()
     {
-        float pad = PanelMetrics.TilePad;
-        _title.Visual.Offset = PxOffset(pad + 2, pad - 2);
-        Slider.OriginDip = OriginDip + new Vector2(pad, SliderY);
+        _title.Scale = Scale;
+        _title.Visual.Offset = PxOffset(Pad, TitleTop);
+        Slider.OriginDip = OriginDip + new Vector2(SliderX, SliderY);
         Slider.Layout(SliderW, Scale);
-        Slider.Visual.Offset = PxOffset(pad, SliderY);
-        if (_chevron != null)
+        Slider.Visual.Offset = PxOffset(SliderX, SliderY);
+        if (_outputBg != null && _outputIcon != null)
         {
-            _chevron.Scale = Scale;
-            _chevron.Visual.Offset = PxOffset(WidthDip - pad - PanelMetrics.GlyphSmall + 2, SliderY + (PanelMetrics.SliderH - PanelMetrics.GlyphSmall) / 2);
+            float b = PanelMetrics.OutputButton, y = SliderCenter - b / 2;
+            _outputBg.Set(new Vector2(Px(OutputX), Px(y)), new Vector2(Px(b)), Px(b / 2));
+            _outputIcon.Scale = Scale;
+            _outputIcon.Visual.Offset = PxOffset(OutputX + (b - OutputGlyph) / 2, y + (b - OutputGlyph) / 2);
         }
     }
 
     public override void Recolor()
     {
         _title.Color = Style.Text;
-        if (_chevron != null) _chevron.Color = WithAlpha(Style.Text, 140);
+        if (_outputBg != null) _outputBg.Color = _outputPressed ? WithAlpha(Colors.IconOffBg, 140) : Colors.IconOffBg;
+        if (_outputIcon != null) _outputIcon.Color = Colors.IconOffFg;
         Slider.Recolor();
     }
 
+    private bool InOutput(Vector2 p) => _onOutput != null &&
+        Vector2.Distance(p, new Vector2(OutputX + PanelMetrics.OutputButton / 2, SliderCenter)) <= PanelMetrics.OutputButton / 2 + 4;
+
     public override PanelElement? HitTest(Vector2 local)
     {
-        var inSlider = local - new Vector2(PanelMetrics.TilePad, SliderY);
-        if (Slider.HitTest(inSlider) is { } s) return s;
-        if (_chevron != null && local.X >= WidthDip - PanelMetrics.TilePad - PanelMetrics.GlyphSmall - 8 && Contains(local)) return this;
-        return null;
+        if (InOutput(local)) return this;
+        return Slider.HitTest(local - new Vector2(SliderX, SliderY));
+    }
+
+    public override void OnPress(Vector2 local)
+    {
+        _outputPressed = InOutput(local);
+        Recolor();
     }
 
     public override void OnRelease(Vector2 local, bool inside)
     {
-        if (inside) _onChevron?.Invoke();
+        bool fire = _outputPressed && inside && InOutput(local);
+        _outputPressed = false;
+        Recolor();
+        if (fire) _onOutput?.Invoke();
     }
 
     public override void Dispose()
     {
         _title.Dispose();
-        _chevron?.Dispose();
+        _outputBg?.Dispose();
+        _outputIcon?.Dispose();
         Slider.Dispose();
+        base.Dispose();
+    }
+}
+
+/// <summary>
+/// İnce kaydırıcı (macOS Tahoe): solda küçük, sağda büyük simge; arada yarı saydam ince iz ve beyaz dolgu.
+/// Basılı tutup sürükleme ve fare tekerleği değiştirir; sürüklerken dışarıdan gelen değer yok sayılır.
+/// </summary>
+internal sealed class ThinSlider : PanelElement
+{
+    public const float Height = 24;
+    private const float IconGap = 7;
+
+    private readonly RoundRect _track, _fill;
+    private readonly IconVisual _left, _right;
+    private readonly Action<float> _onChange;
+    private float _value;
+    private bool _dragging;
+
+    public ThinSlider(ShellHost host, Glyphs.Glyph leftIcon, Glyphs.Glyph rightIcon, float value, Action<float> onChange) : base(host)
+    {
+        _value = Math.Clamp(value, 0, 1);
+        _onChange = onChange;
+        _track = new RoundRect(C);
+        _fill = new RoundRect(C);
+        _left = new IconVisual(host, leftIcon, default, IconSize(leftIcon, PanelMetrics.ThinIconSmall));
+        _right = new IconVisual(host, rightIcon, default, IconSize(rightIcon, PanelMetrics.ThinIconLarge));
+        Visual.Children.InsertAtTop(_track.Visual);
+        Visual.Children.InsertAtTop(_fill.Visual);
+        Visual.Children.InsertAtTop(_left.Visual);
+        Visual.Children.InsertAtTop(_right.Visual);
+        Recolor();
+    }
+
+    private static Vector2 IconSize(Glyphs.Glyph g, float h) => new(MathF.Round(h * g.WidthDip / g.HeightDip), h);
+
+    public float Value
+    {
+        get => _value;
+        set
+        {
+            if (_dragging) return;
+            _value = Math.Clamp(value, 0, 1);
+            LayoutFill();
+        }
+    }
+
+    /// <summary>Soldaki simge (sessizken üstü çizili hoparlör).</summary>
+    public Glyphs.Glyph Glyph { set => _left.Glyph = value; }
+
+    private float TrackX => _left.SizeDip.X + IconGap;
+    private float TrackW => MathF.Max(1, WidthDip - TrackX - IconGap - _right.SizeDip.X);
+
+    protected override void OnLayout()
+    {
+        HeightDip = Height;
+        float t = PanelMetrics.ThinTrack, cy = Height / 2;
+        _track.Set(new Vector2(Px(TrackX), Px(cy - t / 2)), new Vector2(Px(TrackW), Px(t)), Px(t / 2));
+        _left.Scale = _right.Scale = Scale;
+        _left.Visual.Offset = PxOffset(0, cy - _left.SizeDip.Y / 2);
+        _right.Visual.Offset = PxOffset(WidthDip - _right.SizeDip.X, cy - _right.SizeDip.Y / 2);
+        LayoutFill();
+    }
+
+    private void LayoutFill()
+    {
+        if (WidthDip <= 0) return;
+        float t = PanelMetrics.ThinTrack;
+        float w = MathF.Max(t, _value * TrackW);
+        _fill.Set(new Vector2(Px(TrackX), Px(Height / 2 - t / 2)), new Vector2(Px(w), Px(t)), Px(t / 2));
+    }
+
+    public override void Recolor()
+    {
+        _track.Color = Colors.Track;
+        _fill.Color = Colors.Fill;
+        _left.Color = _right.Color = Style.Text;
+    }
+
+    public override PanelElement? HitTest(Vector2 local) =>
+        local.X >= TrackX - 8 && local.X < TrackX + TrackW + 8 && local.Y >= 0 && local.Y < Height ? this : null;
+
+    private void SetFromPointer(Vector2 local)
+    {
+        _value = Core.Audio.AudioRules.FromPointer(local.X - TrackX, TrackW);
+        LayoutFill();
+        _onChange(_value);
+    }
+
+    public override void OnPress(Vector2 local)
+    {
+        _dragging = true;
+        SetFromPointer(local);
+    }
+
+    public override void OnDrag(Vector2 local)
+    {
+        if (_dragging) SetFromPointer(local);
+    }
+
+    public override void OnRelease(Vector2 local, bool inside) => _dragging = false;
+
+    public override bool OnWheel(int delta)
+    {
+        _value = Core.Audio.AudioRules.Wheel(_value, delta);
+        LayoutFill();
+        _onChange(_value);
+        return true;
+    }
+
+    public override void Dispose()
+    {
+        _track.Dispose();
+        _fill.Dispose();
+        _left.Dispose();
+        _right.Dispose();
         base.Dispose();
     }
 }
