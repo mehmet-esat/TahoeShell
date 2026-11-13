@@ -49,6 +49,7 @@ internal sealed unsafe partial class DockIcons : IDisposable
         try
         {
             Directory.CreateDirectory(Folder);
+            WriteBuiltInIcons();
             _watcher = new FileSystemWatcher(Folder) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite, EnableRaisingEvents = true };
             FileSystemEventHandler h = (_, _) => host.Post(OnFolderChanged);
             _watcher.Created += h;
@@ -57,6 +58,35 @@ internal sealed unsafe partial class DockIcons : IDisposable
             _watcher.Renamed += (_, _) => host.Post(OnFolderChanged);
         }
         catch (Exception e) { host.LogError(e); }
+    }
+
+    /// <summary>
+    /// Kabuğun kendi ikonları (yoksa yazılır; kullanıcı aynı adla PNG koyarsa o kullanılır). Uygulamalar ikonu:
+    /// beyaz kare, üstte arama çubuğu, altında renkli kutucuklar (Tahoe'daki Uygulamalar fikri, kendi çizimimiz).
+    /// </summary>
+    private void WriteBuiltInIcons()
+    {
+        string apps = Path.Combine(Folder, "apps.svg");
+        if (File.Exists(apps)) return;
+        File.WriteAllText(apps, """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+              <defs>
+                <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebf0"/></linearGradient>
+                <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dce3"/><stop offset="1" stop-color="#c9cdd6"/></linearGradient>
+              </defs>
+              <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#bg)"/>
+              <rect x="6.5" y="6.5" width="87" height="87" rx="20.5" fill="none" stroke="#000" stroke-opacity="0.08"/>
+              <rect x="19" y="20" width="62" height="13" rx="6.5" fill="url(#bar)"/>
+              <circle cx="27" cy="26.2" r="3" fill="none" stroke="#8a8f99" stroke-width="1.6"/>
+              <path d="M29.2 28.4 31.4 30.6" stroke="#8a8f99" stroke-width="1.8" stroke-linecap="round"/>
+              <rect x="22" y="44" width="14" height="14" rx="4" fill="#ff8a2a"/>
+              <rect x="43" y="44" width="14" height="14" rx="4" fill="#f2367f"/>
+              <rect x="64" y="44" width="14" height="14" rx="4" fill="#43d6a0"/>
+              <rect x="22" y="65" width="14" height="14" rx="4" fill="#c27bff"/>
+              <rect x="43" y="65" width="14" height="14" rx="4" fill="#47b6ff"/>
+              <rect x="64" y="65" width="14" height="14" rx="4" fill="#c7cad1"/>
+            </svg>
+            """);
     }
 
     private bool _pendingChange;

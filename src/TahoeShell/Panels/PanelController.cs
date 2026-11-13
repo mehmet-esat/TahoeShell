@@ -32,6 +32,13 @@ internal sealed class PanelController : IDisposable
         bars.BarsRebuilt += Subscribe;
         if (services.Network is { } net) net.Changed += UpdateNetworkGlyph;
         Subscribe();
+        // "TahoeShell.exe --notifications": etkin menü çubuğunda bildirim merkezi.
+        host.CommandReceived += code =>
+        {
+            if (code != 3) return;
+            var bar = _bars.Bars.FirstOrDefault(b => b.IsActive) ?? _bars.Bars.FirstOrDefault();
+            if (bar != null) OnItemClicked(bar, "clock", default);
+        };
     }
 
     /// <summary>Menü çubuğundaki ağ simgesi o anki bağlantıyı gösterir (kablo / Wi‑Fi sinyali / kapalı).</summary>
@@ -61,6 +68,7 @@ internal sealed class PanelController : IDisposable
         "network" => PanelKind.Network,
         "volume" => PanelKind.Volume,
         "cc" => PanelKind.ControlCenter,
+        "clock" => PanelKind.Notifications,
         _ => null,
     };
 
@@ -68,6 +76,7 @@ internal sealed class PanelController : IDisposable
     {
         PanelKind.Network => "network",
         PanelKind.Volume => "volume",
+        PanelKind.Notifications => "clock",
         _ => "cc",
     };
 
@@ -98,7 +107,7 @@ internal sealed class PanelController : IDisposable
         string id = IdOf(kind);
         if (!bar.TryGetItemRight(id, out int right)) return;
         // Denetim merkezi monitörün sağ üstünde açılır (spec 7.4); ağ ve ses panelleri simgenin altında.
-        if (kind == PanelKind.ControlCenter) right = bar.Monitor.Bounds.Right;
+        if (kind is PanelKind.ControlCenter or PanelKind.Notifications) right = bar.Monitor.Bounds.Right;
         var place = new PanelPlacement(bar.Monitor, right, bar.Bounds.bottom, _bars.Foreground.Foreground);
 
         PanelWindow window = kind switch
@@ -106,6 +115,7 @@ internal sealed class PanelController : IDisposable
             PanelKind.Volume when _services.Audio is { } audio => PanelWindow.Open(_host, place, ctx => new SoundPanel(_host, audio, ctx)),
             PanelKind.Network when _services.Network is { } net => PanelWindow.Open(_host, place, ctx => new NetworkPanel(_host, net, ctx)),
             PanelKind.ControlCenter => new ControlCenter.ControlCenterWindow(_host, place, _services),
+            PanelKind.Notifications => new NotificationCenterWindow(_host, place, _services.Notifications),
             _ => PanelWindow.Open(_host, place, ctx => SampleContent(ctx)),
         };
         if (window.IsClosed) return; // odak alamadı

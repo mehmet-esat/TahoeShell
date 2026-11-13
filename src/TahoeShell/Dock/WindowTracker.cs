@@ -81,6 +81,16 @@ internal sealed unsafe partial class WindowTracker : IDisposable
     /// <summary>Hemen yeniden say (ör. dock bir uygulamayı başlattı).</summary>
     public void Refresh() => _debounce.Start();
 
+    /// <summary>Üst düzey pencereler, üstten alta (uygulama değiştirici en son kullanılan sırası için).</summary>
+    public static List<nint> TopLevelZOrder()
+    {
+        var all = new List<nint>();
+        _enumTarget = all;
+        EnumWindows(&CollectTop, 0);
+        _enumTarget = null;
+        return all;
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static int CollectTop(nint h, nint l)
     {

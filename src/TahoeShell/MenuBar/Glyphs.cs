@@ -59,6 +59,15 @@ internal static class Glyphs
     public static readonly Glyph Moon = Square("""<path fill="{c}" d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/>""");
     public static readonly Glyph DarkMode = Square("""<path fill="{c}" d="M12 2a10 10 0 1 0 0 20zM12 4.5v15a7.5 7.5 0 0 1 0-15"/><circle cx="12" cy="12" r="9.5" fill="none" stroke="{c}" stroke-width="1.6"/>""");
     public static readonly Glyph Screenshot = Square("""<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" stroke="{c}" stroke-width="2" fill="none"/><circle fill="{c}" cx="12" cy="12" r="3"/>""");
+    // Spotlight (2. aşama)
+    public static readonly Glyph Search = Square("""<circle cx="10.5" cy="10.5" r="6.6" fill="none" stroke="{c}" stroke-width="2.2"/><path d="M15.6 15.6 20.5 20.5" stroke="{c}" stroke-width="2.5" stroke-linecap="round"/>""");
+    public static readonly Glyph Apps = Square("""<path d="M9.4 3.8 16 15.2M14.6 3.8 8 15.2M4.2 15.2h15.6M6.4 15.2l-1.6 2.9M17.6 15.2l1.6 2.9" stroke="{c}" stroke-width="2" stroke-linecap="round" fill="none"/>""");
+    public static readonly Glyph Folder = Square("""<path fill="none" stroke="{c}" stroke-width="1.8" stroke-linejoin="round" d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3 9.5h18"/>""");
+    public static readonly Glyph Globe = Square("""<g fill="none" stroke="{c}" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="3.8" ry="9"/><path d="M3 12h18M4.5 7.5h15M4.5 16.5h15"/></g>""");
+    public static readonly Glyph Calculator = Square("""<rect x="5" y="2.5" width="14" height="19" rx="3" fill="none" stroke="{c}" stroke-width="1.8"/><rect x="7.8" y="5.3" width="8.4" height="3.6" rx="0.8" fill="{c}"/><g fill="{c}"><circle cx="9" cy="12.6" r="1.1"/><circle cx="12" cy="12.6" r="1.1"/><circle cx="15" cy="12.6" r="1.1"/><circle cx="9" cy="15.8" r="1.1"/><circle cx="12" cy="15.8" r="1.1"/><circle cx="15" cy="15.8" r="1.1"/><circle cx="9" cy="19" r="1.1"/><circle cx="12" cy="19" r="1.1"/><circle cx="15" cy="19" r="1.1"/></g>""");
+    public static readonly Glyph Close = Square("""<circle cx="12" cy="12" r="10" fill="{c}" opacity="0.25"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="{c}" stroke-width="2" stroke-linecap="round"/>""");
+    public static readonly Glyph Bell = Square("""<path fill="{c}" d="M12 2.5a1.5 1.5 0 0 1 1.5 1.5v.6A6.5 6.5 0 0 1 18.5 11v4l2 2.5v1H3.5v-1l2-2.5v-4a6.5 6.5 0 0 1 5-6.4V4A1.5 1.5 0 0 1 12 2.5zM9.5 20h5a2.5 2.5 0 0 1-5 0z"/>""");
+
     public static readonly Glyph Previous = Square("""<path fill="{c}" d="M11 6v12L3 12zM20 6v12l-8-6z"/>""");
     public static readonly Glyph Play = Square("""<path fill="{c}" d="M7 4l13 8-13 8z"/>""");
     public static readonly Glyph Pause = Square("""<path fill="{c}" d="M6 4h4v16H6zM14 4h4v16h-4z"/>""");

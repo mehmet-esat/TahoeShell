@@ -1,7 +1,7 @@
 namespace TahoeShell.Core.Panels;
 
 /// <summary>Menü çubuğundaki ağ, ses ve denetim merkezi panelleri.</summary>
-public enum PanelKind { Network, Volume, ControlCenter }
+public enum PanelKind { Network, Volume, ControlCenter, Notifications }
 
 /// <summary>Denetim merkezinin o an gösterdiği görünüm.</summary>
 public enum CcView { Main, Network, Bluetooth, Output }
