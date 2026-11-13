@@ -111,3 +111,21 @@ Komut: `TahoeShell.exe --spike1c <winrt|audio|policyconfig|ddc|ddcset|focus|focu
 | DDC/CI | Kaydırıcı yalnızca destekleyen monitörü sürer; hiçbiri desteklemezse satır gizli. |
 | BT ses bağlan/kopar | **Yedek:** satıra tıklayınca `ms-settings:bluetooth` açılır (KS oneshot denenemediği için körlemesine yazılmadı). |
 | Wi‑Fi tarama | Çalışıyor; radyo kapalıyken "Wi‑Fi kapalı", erişim reddinde konum izni satırı. |
+
+## 1c doğrulama — denetim merkezi, ağ ve ses panelleri (2026-11-13)
+
+Ekran görüntüleri: `assets/1c-denetim-merkezi.png`, `assets/1c-su-an-calan.png`, `assets/1c-bluetooth-ayrinti.png`.
+
+**Genel:** `dotnet test` 114/114; AOT yayın uyarısız. İki monitör, iki çubuk; ağ paneli, ses paneli ve denetim merkezi birer kez açılıp kapandıktan sonra 30 sn boşta ana süreç **26,1 MB** + bekçi 3,5 MB, CPU **%0**. `error.log` boş.
+
+**Gerçek etkisiyle denenen kontroller:** ses kaydırıcısı ve tekerlek, ses çıkışı değiştirme (geri alındı), Wi‑Fi radyosu, kilitli ağa tıklayınca Windows Wi‑Fi paneli, karanlık mod (geri alındı), ekran görüntüsü aracı, uçak modu (izinle, geri alındı), şu an çalan oynat/duraklat (Chrome/YouTube), ekran parlaklığı (DDC 35→60→35), Bluetooth radyosu (aç/kapat). Odak kutusu bildirim ayarlarını açar (yedek yol).
+
+| Review Focus | Sonuç |
+|---|---|
+| 1. Wi‑Fi kartı yok / konum izni kapalı | **Denenmedi** (kart var, izin açık). Radyo kapalıyken "Wi‑Fi kapalı" satırı görüldü, dönen gösterge yok. |
+| 2. Varsayılan ses cihazı dışarıdan değişir | **Geçti** — panel açıkken Windows ayarından değiştirildi, liste anında güncellendi, hata yok. |
+| 3. DDC/CI desteklemeyen monitör | **Geçti** — ikinci monitör DDC'yi desteklemiyor (`0xC0262582`); kaydırıcı birinciyi sürdü, hızlı sürüklemede (1 sn'de 60 hareket) arayüz takılmadı. |
+| 4. Art arda hızlı tıklama | **Geçti** (Bluetooth anahtarı: ikinci tıklama yok sayıldı, son durum gerçek durumla aynı). Gözlem: Task 6'da yeni açılan panelde ilk tıklama iki kez kayboldu (Wi‑Fi anahtarı, uçak modu), yeniden üretilemedi. |
+| 5. Panel açıkken tema / monitör düzeni / Explorer | Tema: **geçti** (denetim merkezi açıkken karanlık mod değişti, anında uygulandı). Monitör düzeni değişimi ve Explorer yeniden başlaması panel açıkken **denenmedi** (menülerle aynı yol 1b'de denendi). |
+
+**Denenmedi:** şarkı ileri/geri (kullanıcının çalma sırasını değiştirir) ve şarkı değişince güncelleme, oturum yokken "Çalan bir şey yok", kayıtlı Wi‑Fi ağına bağlanma, kablo çıkınca Wi‑Fi simgesi, eşleşmiş Bluetooth cihaz listesi (bu bilgisayarda eşleşmiş cihaz yok).
