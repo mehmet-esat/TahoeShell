@@ -71,12 +71,18 @@ internal sealed unsafe partial class DockController : IDisposable
         catch (Exception e) { _host.LogError(e); }
     }
 
+    /// <summary>Ayarda sabitlenmiş monitör (bağlı değilse null: normal davranış).</summary>
+    private MonitorInfo? PinnedMonitor() => _host.Config.DockMonitor is { Length: > 0 } name
+        ? _bars.Monitors.Monitors.FirstOrDefault(m => string.Equals(m.DeviceName, name, StringComparison.OrdinalIgnoreCase))
+        : null;
+
     private MonitorInfo? MonitorByHandle(nint h) => _bars.Monitors.Monitors.FirstOrDefault(m => m.Handle == h);
 
     /// <summary>Dock'u (yeniden) kurar: monitör düzeni değişti ya da dock başka monitöre taşınıyor.</summary>
     private void Recreate()
     {
-        var monitor = MonitorByHandle(_monitorHandle)
+        var monitor = PinnedMonitor()
+            ?? MonitorByHandle(_monitorHandle)
             ?? _bars.Monitors.Monitors.FirstOrDefault(m => m.IsPrimary)
             ?? _bars.Monitors.Monitors.FirstOrDefault();
         if (monitor is null) return;
@@ -289,7 +295,8 @@ internal sealed unsafe partial class DockController : IDisposable
         var info = MonitorByHandle(mon);
         if (info is null) return;
         bool atEdge = pt.Y >= info.Bounds.Bottom - 2;
-        if (_dwell.Update(mon, atEdge, Environment.TickCount64, _monitorHandle) is { } target && !MenuWindow.IsOpen)
+        if (PinnedMonitor() is null
+            && _dwell.Update(mon, atEdge, Environment.TickCount64, _monitorHandle) is { } target && !MenuWindow.IsOpen)
         {
             _monitorHandle = target;
             Recreate();
