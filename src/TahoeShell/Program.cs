@@ -70,6 +70,7 @@ internal static class Program
             using var dock = new Dock.DockController(host, menuBars, DataDir);
             using var spotlight = new Spotlight.SpotlightController(host, menuBars, dock);
             using var switcher = new Switcher.SwitcherController(host, menuBars, dock);
+            using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }
