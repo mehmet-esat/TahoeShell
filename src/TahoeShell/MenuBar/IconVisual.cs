@@ -87,7 +87,17 @@ internal sealed unsafe class IconVisual : IDisposable
     }
 
     public Rgba Color { get => _color; set { if (_color != value) { _color = value; Redraw(); } } }
-    public float Scale { get => _scale; set { if (_scale != value) { _scale = value; Redraw(); } } }
+    public float Scale
+    {
+        get => _scale;
+        set
+        {
+            if (_scale == value) return;
+            _scale = value;
+            Redraw();
+            if (Visual.Shadow is DropShadow ds) ds.BlurRadius = 6 * _scale; // DPI değişince gölge de ölçeklensin
+        }
+    }
 
     /// <summary>Çizilen simge (ör. ağ simgesi bağlantıya göre değişir). Yalnızca simgeyle kurulmuş görsellerde.</summary>
     public Glyphs.Glyph? Glyph
