@@ -23,6 +23,9 @@ public sealed class ShellConfig
 
     public string? LogoImagePath { get; set; }
 
+    /// <summary>Arayüz yazı tipi (boşsa: kuruluysa Inter, değilse Segoe UI Variable).</summary>
+    public string? FontFamily { get; set; }
+
     /// <summary>Spotlight: uygulama başına açılma sayısı (sık açılan öne çıkar, "Öneriler").</summary>
     public Dictionary<string, int> LaunchCounts { get; set; } = [];
 }

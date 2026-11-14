@@ -92,6 +92,33 @@ internal sealed unsafe class TextVisual : IDisposable
         }
     }
 
+    private static string? _family;
+
+    /// <summary>
+    /// Yazı tipi: config'teki FontFamily (kuruluysa), yoksa kuruluysa Inter (macOS'taki SF Pro'ya en yakın açık
+    /// yazı tipi), yoksa Windows'unki. Bir kez belirlenir; değiştirmek için kabuk yeniden başlatılır.
+    /// </summary>
+    private static string FontFamily(ShellHost host)
+    {
+        if (_family != null) return _family;
+        string? Installed(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            IDWriteFontCollection* coll = null;
+            try
+            {
+                host.Drawing.DWrite->GetSystemFontCollection(&coll, false);
+                uint index;
+                Windows.Win32.Foundation.BOOL exists;
+                fixed (char* n = name) coll->FindFamilyName(n, &index, &exists);
+                return exists ? name : null;
+            }
+            catch (Exception e) { host.LogError(e); return null; }
+            finally { if (coll != null) coll->Release(); }
+        }
+        return _family = Installed(host.Config.FontFamily) ?? Installed("Inter Variable") ?? Installed("Inter") ?? "Segoe UI Variable Text";
+    }
+
     private void OnDeviceReplaced(CompositionGraphicsDevice sender, RenderingDeviceReplacedEventArgs args) => Redraw();
 
     private void Redraw()
@@ -102,7 +129,7 @@ internal sealed unsafe class TextVisual : IDisposable
         IDWriteInlineObject* ellipsis = null;
         try
         {
-            fixed (char* family = "Segoe UI Variable Text")
+            fixed (char* family = FontFamily(_host))
             fixed (char* locale = "tr-TR")
                 dw->CreateTextFormat(family, null, (DWRITE_FONT_WEIGHT)(int)_weight,
                     DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL,
