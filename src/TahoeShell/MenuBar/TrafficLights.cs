@@ -24,6 +24,8 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     private readonly MenuBarManager _bars;
     private readonly Windows.System.DispatcherQueueTimer _settle;
     private HWINEVENTHOOK _hook, _minHook;
+    private HWND _sampledTarget;
+    private Rect? _sampledArea;
     private long _animatingUntil;
 
     /// <summary>Küçültme/geri açılma animasyonu (~250 ms) bitmeden renk okunursa duvar kağıdı okunuyordu.</summary>
@@ -89,6 +91,7 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         if (_window is null || Environment.TickCount64 < _animatingUntil) return;
         var area = AreaFor(_target, out _);
         if (area is not { } a) { _window.Hide(); return; }
+        if (area == _sampledArea && _target == _sampledTarget) return; // olay geldi ama pencere yerinde (Electron sık gönderiyor)
         _window.Move(new RECT { left = a.Left, top = a.Top, right = a.Right, bottom = a.Bottom });
         _window.Show();
     }
@@ -98,8 +101,10 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     {
         var self = _instance;
         if (self is null || idObject != 0) return;
+        if (evt == 0x0016 && hwnd != self._target) return; // başka pencere küçülüyor: bizi ilgilendirmez
         // Animasyon sürerken gizli kal; bitince yerleştir ve rengi oku.
         self._animatingUntil = Environment.TickCount64 + RestoreAnimMs;
+        self._sampledArea = null; // animasyondan sonra rengi yeniden oku
         self._window?.Hide();
         self._settle.Stop();
         self._settle.Interval = TimeSpan.FromMilliseconds(RestoreAnimMs + 20);
@@ -121,7 +126,15 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         _target = fg;
         HookProcess(fg);
         var area = AreaFor(fg, out uint style);
-        if (area is not { } a) { _window?.Hide(); return; }
+        if (area is not { } a) { _window?.Hide(); _sampledArea = null; return; }
+        // Aynı pencere, aynı yer: rengi yeniden okuma (okumak için örtü bir kare gizleniyor = yanıp sönme).
+        if (fg == _sampledTarget && area == _sampledArea && _window != null)
+        {
+            _window.Show();
+            return;
+        }
+        _sampledTarget = fg;
+        _sampledArea = area;
         // Örtü bu alanın üstündeyse önce gizle ve ekranın güncellenmesini bekle: yoksa kendi rengimizi okuruz.
         // (Ekran yakalamasından hariç tutmak işe yarıyordu ama o zaman ekran görüntülerinde de görünmüyordu.)
         if (_window is { } w && Overlaps(w.Bounds, a)) { w.Hide(); DwmFlush(); DwmFlush(); }
