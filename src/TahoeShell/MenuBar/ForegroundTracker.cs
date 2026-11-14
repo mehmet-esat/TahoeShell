@@ -115,7 +115,7 @@ internal sealed unsafe class ForegroundTracker : IDisposable
     private static string ResolveName(HWND hwnd, uint pid)
     {
         string? path = ProcessPath(pid);
-        if (path is null) return "Uygulama";
+        if (path is null) return AppName.FromTitle(WindowTitle(hwnd)); // korumalı süreç: yol okunamaz
         // Paketli (Mağaza) uygulamalar: Windows'un yerelleştirilmiş adı ("Not Defteri").
         string? description = PackagedDisplayName(pid);
         if (description is null)

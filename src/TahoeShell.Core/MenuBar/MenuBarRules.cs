@@ -113,6 +113,21 @@ public static class AppName
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
+    public const int MaxLength = 32;
+
+    /// <summary>
+    /// Yalnızca pencere başlığı bilinirken (Mağaza çerçevesi, yolu okunamayan korumalı süreç) ad: "Belge - Uygulama"
+    /// biçiminde son parça uygulamadır; uzun başlık kısaltılır.
+    /// </summary>
+    public static string FromTitle(string? windowTitle)
+    {
+        if (string.IsNullOrWhiteSpace(windowTitle)) return "Uygulama";
+        string t = windowTitle.Trim();
+        int dash = t.LastIndexOf(" - ", StringComparison.Ordinal);
+        if (dash > 0 && dash + 3 < t.Length) t = t[(dash + 3)..].Trim();
+        return t.Length <= MaxLength ? t : t[..(MaxLength - 1)].TrimEnd() + "…";
+    }
+
     /// <summary>Aktif uygulamanın menü çubuğunda görünen adı.</summary>
     public static string Display(string exePath, string? fileDescription, string? windowTitle = null)
     {
@@ -120,7 +135,7 @@ public static class AppName
         if (file.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return "Gezgin";
         // Mağaza uygulamaları (Ayarlar, Hesap Makinesi…) ortak çerçeve sürecinde çalışır; adları pencere başlığıdır.
         if (file.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
-            return string.IsNullOrWhiteSpace(windowTitle) ? "Uygulama" : windowTitle.Trim();
+            return FromTitle(windowTitle);
         // Bazı uygulamalar (Mağaza Not Defteri) açıklamaya yalnızca dosya adını yazar: "Notepad.exe".
         if (!string.IsNullOrWhiteSpace(fileDescription) &&
             !fileDescription.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase))

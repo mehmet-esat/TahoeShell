@@ -86,6 +86,8 @@ public class MenuBarLogicTests
     [InlineData("Ayarlar", "Ayarlar")]
     [InlineData("", "Uygulama")]
     [InlineData(null, "Uygulama")]
+    [InlineData("Belge1 - Fotoğraflar", "Fotoğraflar")]
+    [InlineData("Çok uzun bir Mağaza uygulaması başlığı burada devam ediyor", "Çok uzun bir Mağaza uygulaması…")]
     public void Uwp_frame_host_uses_window_title(string? title, string expected) =>
         Assert.Equal(expected, AppName.Display(@"C:\Windows\System32\ApplicationFrameHost.exe", "Application Frame Host", title));
 
