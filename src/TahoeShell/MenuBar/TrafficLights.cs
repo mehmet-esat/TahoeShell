@@ -94,6 +94,9 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         HookProcess(fg);
         var area = AreaFor(fg, out uint style);
         if (area is not { } a) { _window?.Hide(); return; }
+        // Örtü bu alanın üstündeyse önce gizle ve ekranın güncellenmesini bekle: yoksa kendi rengimizi okuruz.
+        // (Ekran yakalamasından hariç tutmak işe yarıyordu ama o zaman ekran görüntülerinde de görünmüyordu.)
+        if (_window is { } w && Overlaps(w.Bounds, a)) { w.Hide(); DwmFlush(); DwmFlush(); }
         uint bg = SampleBackground(a);
         var rect = new RECT { left = a.Left, top = a.Top, right = a.Right, bottom = a.Bottom };
         _window ??= new TrafficLightWindow(_host, rect, OnPressed);
@@ -145,7 +148,7 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
 
     /// <summary>
     /// Başlık çubuğunun rengi: Windows düğmelerinin kendi alanının köşelerinden (düğmenin boş zemini = başlık rengi).
-    /// Örtü pencere ekran yakalamasından hariç olduğu için (WDA_EXCLUDEFROMCAPTURE) altındaki görüntü okunur. Köşelerden
+    /// Örtü örneklemeden önce gizlenir. Köşelerden
     /// en çok tekrar eden renk alınır (biri simgeye denk gelirse).
     /// </summary>
     private static uint SampleBackground(Rect a)
@@ -174,6 +177,8 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         }
     }
 
+    private static bool Overlaps(RECT r, Rect a) => r.left < a.Right && a.Left < r.right && r.top < a.Bottom && a.Top < r.bottom;
+
     private void OnPressed(int index)
     {
         HWND h = _target;
@@ -195,6 +200,7 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint h);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint h, nint dc);
     [LibraryImport("gdi32.dll")] private static partial uint GetPixel(nint dc, int x, int y);
+    [LibraryImport("dwmapi.dll")] private static partial int DwmFlush();
     [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleDC(nint dc);
     [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleBitmap(nint dc, int w, int h);
     [LibraryImport("gdi32.dll")] private static partial nint SelectObject(nint dc, nint obj);
@@ -238,8 +244,6 @@ internal sealed unsafe partial class TrafficLightWindow : SurfaceWindow
         _shapes = c.CreateShapeVisual();
         _shapes.RelativeSizeAdjustment = Vector2.One;
         Root.Children.InsertAtTop(_shapes);
-        // Ekran yakalamasında görünmesin: renk örneklemesi örtünün altındaki başlık çubuğunu okuyabilsin.
-        SetWindowDisplayAffinity((nint)Handle.Value, 0x11 /*WDA_EXCLUDEFROMCAPTURE*/);
     }
 
     /// <summary>Sürüklerken: yalnızca konum; boyut değiştiyse daireler yeniden çizilir.</summary>
