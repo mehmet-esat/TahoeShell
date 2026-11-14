@@ -28,8 +28,9 @@ public class HotCornerTests
     public void Defaults_and_set()
     {
         var cfg = new ShellConfig();
+        Assert.Empty(cfg.HotCorners); // varsayılan kapalı
+        HotCorners.Set(cfg, HotCorner.BottomLeft, HotCornerAction.MissionControl);
         Assert.Equal(HotCornerAction.MissionControl, HotCorners.Get(cfg, HotCorner.BottomLeft));
-        Assert.Equal(HotCornerAction.None, HotCorners.Get(cfg, HotCorner.TopLeft));
         HotCorners.Set(cfg, HotCorner.TopLeft, HotCornerAction.Lock);
         HotCorners.Set(cfg, HotCorner.BottomLeft, HotCornerAction.None);
         Assert.Equal(HotCornerAction.Lock, HotCorners.Get(cfg, HotCorner.TopLeft));

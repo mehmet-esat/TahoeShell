@@ -14,12 +14,8 @@ public static class HotCorners
     public static IReadOnlyList<HotCornerAction> Actions { get; } =
         [HotCornerAction.None, HotCornerAction.MissionControl, HotCornerAction.Apps, HotCornerAction.Notifications, HotCornerAction.Spotlight, HotCornerAction.Lock];
 
-    /// <summary>Varsayılan: sol alt Mission Control, sağ üst bildirim merkezi (sol üstte Apple menüsü olduğu için boş).</summary>
-    public static Dictionary<string, string> Defaults() => new()
-    {
-        [nameof(HotCorner.BottomLeft)] = nameof(HotCornerAction.MissionControl),
-        [nameof(HotCorner.TopRight)] = nameof(HotCornerAction.Notifications),
-    };
+    /// <summary>Varsayılan: hepsi kapalı (macOS gibi). Oyunlarda kenar kaydırması köşeye çarpıyordu; kullanıcı açar.</summary>
+    public static Dictionary<string, string> Defaults() => [];
 
     /// <summary>İmleç monitörün bir köşe pikselinde mi (yalnızca tam köşe; 1 px pay).</summary>
     public static HotCorner? Hit(int x, int y, Rect monitor)

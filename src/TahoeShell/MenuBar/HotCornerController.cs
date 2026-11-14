@@ -49,7 +49,7 @@ internal sealed unsafe partial class HotCornerController : IDisposable
         }
         if (hit is not { } corner || _fired || Environment.TickCount64 - _enteredAt < DwellMs) return;
         _fired = true;
-        if (ButtonDown() || bar.IsFullscreenHidden) return;
+        if (ButtonDown() || bar.IsFullscreenHidden || ForegroundCoversMonitor(bar.Monitor.Bounds)) return;
         Run(HotCorners.Get(_host.Config, corner));
     }
 
@@ -64,6 +64,21 @@ internal sealed unsafe partial class HotCornerController : IDisposable
             case HotCornerAction.Lock: LockWorkStation(); break;
         }
     }
+
+    /// <summary>
+    /// Öndeki pencere monitörü kaplıyor mu (kenarlıklı ya da pencereli-tam ekran oyunlar dahil): oyunda imleç kamera
+    /// kaydırmak için köşeye gider, eylem çalışmamalı.
+    /// </summary>
+    private static bool ForegroundCoversMonitor(TahoeShell.Core.MenuBar.Rect m)
+    {
+        nint fg = GetForegroundWindow();
+        if (fg == 0 || !GetWindowRect(fg, out var r)) return false;
+        return r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowRect(nint h, out RECT r);
 
     private static bool ButtonDown() =>
         (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0 || (GetAsyncKeyState(0x04) & 0x8000) != 0;
