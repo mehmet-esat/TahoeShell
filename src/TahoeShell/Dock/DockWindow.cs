@@ -13,7 +13,8 @@ using Windows.Win32.UI.Input.KeyboardAndMouse;
 
 namespace TahoeShell.Dock;
 
-internal enum DockKind { App, Separator, Trash }
+/// <summary>Stack: klasör yığını (İndirilenler); tıklama da içerik menüsünü açar.</summary>
+internal enum DockKind { App, Separator, Trash, Stack }
 
 /// <param name="Squircle">Windows ikonu: beyaz squircle kutuda.</param>
 internal sealed record DockEntry(DockKind Kind, string Id, DockIcons.Source Icon, bool Squircle, bool Running, bool Pinned, string Label);
@@ -572,7 +573,8 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         if (HitIndex(p) == index)
         {
             HideLabel();
-            Clicked?.Invoke(entry);
+            if (entry.Kind == DockKind.Stack) ContextRequested?.Invoke(entry, AnchorFor(index, p));
+            else Clicked?.Invoke(entry);
         }
     }
 

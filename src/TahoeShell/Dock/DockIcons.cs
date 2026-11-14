@@ -66,6 +66,20 @@ internal sealed unsafe partial class DockIcons : IDisposable
     /// </summary>
     private void WriteBuiltInIcons()
     {
+        string downloads = Path.Combine(Folder, "downloads.svg");
+        if (!File.Exists(downloads))
+            File.WriteAllText(downloads, """
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                  <defs>
+                    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb4f5"/><stop offset="1" stop-color="#3b93e3"/></linearGradient>
+                    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ccfff"/><stop offset="1" stop-color="#55aef2"/></linearGradient>
+                  </defs>
+                  <path d="M10 26a6 6 0 0 1 6-6h20l7 7h41a6 6 0 0 1 6 6v45a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6z" fill="url(#back)"/>
+                  <rect x="10" y="34" width="80" height="50" rx="6" fill="url(#front)"/>
+                  <rect x="10.5" y="34.5" width="79" height="49" rx="5.5" fill="none" stroke="#ffffff" stroke-opacity="0.35"/>
+                  <path d="M50 44v24M40 59l10 10 10-10" fill="none" stroke="#1f6fc4" stroke-opacity="0.75" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                """);
         string apps = Path.Combine(Folder, "apps.svg");
         if (File.Exists(apps)) return;
         File.WriteAllText(apps, """

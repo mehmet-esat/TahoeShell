@@ -129,12 +129,16 @@ public static class DockIconNames
     /// <summary>Kabuğun kendi dock öğesi: Uygulamalar (Spotlight'ın uygulama ızgarası).</summary>
     public const string AppsId = "tahoeshell:apps";
 
+    /// <summary>İndirilenler yığını (Çöp Kutusu'nun solunda).</summary>
+    public const string DownloadsId = "tahoeshell:downloads";
+
     /// <summary>İkon klasöründe aranacak dosya adları, öncelik sırasıyla.</summary>
     public static IReadOnlyList<string> Candidates(string id)
     {
         var names = new List<string>();
         void Add(string stem) { names.Add(stem + ".png"); names.Add(stem + ".ico"); }
         if (id == AppsId) return ["apps.png", "launchpad.png", "apps.svg"];
+        if (id == DownloadsId) return ["downloads.png", "folder-downloads.png", "downloads.svg"];
         if (DockItems.IsUri(id))
         {
             Add(id.TrimEnd(':').Replace(':', '-'));

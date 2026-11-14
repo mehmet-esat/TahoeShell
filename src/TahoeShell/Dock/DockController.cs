@@ -124,8 +124,51 @@ internal sealed unsafe partial class DockController : IDisposable
         entries.Insert(Math.Min(1, entries.Count),
             new DockEntry(DockKind.App, DockIconNames.AppsId, _icons.Resolve(DockIconNames.AppsId, null), false, false, false, "Uygulamalar"));
         entries.Add(new DockEntry(DockKind.Separator, "sep", default, false, false, false, ""));
+        entries.Add(new DockEntry(DockKind.Stack, DockIconNames.DownloadsId, _icons.Resolve(DockIconNames.DownloadsId, null), false, false, false, "İndirilenler"));
         entries.Add(new DockEntry(DockKind.Trash, "trash", _icons.Trash(_trashFull), false, false, false, "Çöp Kutusu"));
         _window.SetItems(entries);
+    }
+
+    /// <summary>İndirilenler: en yeni dosyalar (tıklayınca açılır), sonra klasörü açma.</summary>
+    private void StackItems(List<MenuItem> items)
+    {
+        string folder = DownloadsFolder();
+        items.Add(new MenuItem("İndirilenler", IsHeader: true));
+        items.Add(MenuItem.Separator);
+        var now = DateTime.Now;
+        IReadOnlyList<StackRules.Entry> newest = [];
+        try
+        {
+            var di = new DirectoryInfo(folder);
+            newest = StackRules.Newest(di.EnumerateFileSystemInfos()
+                .Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
+                .Select(f => new StackRules.Entry(f.FullName, f.Name, f.LastWriteTime, f is DirectoryInfo)));
+        }
+        catch (Exception ex) { _host.LogError(ex); }
+        if (newest.Count == 0) items.Add(new MenuItem("Klasör boş", IsEnabled: false));
+        foreach (var f in newest)
+        {
+            string path = f.Path;
+            items.Add(new MenuItem(StackRules.Shorten(f.Name), () => Start(path, null), Shortcut: StackRules.Ago(f.Modified, now)));
+        }
+        items.Add(MenuItem.Separator);
+        items.Add(new MenuItem("Gezgin'de Aç", () => Start("explorer.exe", $"\"{folder}\"")));
+    }
+
+    /// <summary>Kullanıcının İndirilenler klasörü (taşınmışsa yeni yeri; kayıt defterindeki bilinen klasör).</summary>
+    private static string DownloadsFolder()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders");
+            if (k?.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") is string v)
+            {
+                string p = Environment.ExpandEnvironmentVariables(v);
+                if (Directory.Exists(p)) return p;
+            }
+        }
+        catch { /* varsayılana düş */ }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
     }
 
     private WindowTracker.AppGroup? Group(string id) => _tracker.Groups.FirstOrDefault(g => g.Id == id);
@@ -256,6 +299,10 @@ internal sealed unsafe partial class DockController : IDisposable
         {
             items.Add(new MenuItem("Büyütme", () => { cfg.Magnification = !cfg.Magnification; Save(); _window!.Magnify = cfg.Magnification; }, IsChecked: cfg.Magnification));
             items.Add(new MenuItem("Otomatik Gizle", () => { cfg.AutoHideDock = !cfg.AutoHideDock; Save(); _window!.AutoHide = cfg.AutoHideDock; }, IsChecked: cfg.AutoHideDock));
+        }
+        else if (e.Kind == DockKind.Stack)
+        {
+            StackItems(items);
         }
         else if (e.Kind == DockKind.Trash)
         {
