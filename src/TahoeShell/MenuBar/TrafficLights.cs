@@ -23,7 +23,11 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     private readonly ShellHost _host;
     private readonly MenuBarManager _bars;
     private readonly Windows.System.DispatcherQueueTimer _settle;
-    private HWINEVENTHOOK _hook;
+    private HWINEVENTHOOK _hook, _minHook;
+    private long _animatingUntil;
+
+    /// <summary>Küçültme/geri açılma animasyonu (~250 ms) bitmeden renk okunursa duvar kağıdı okunuyordu.</summary>
+    private const int RestoreAnimMs = 400;
     private uint _hookPid;
 
     /// <summary>
@@ -53,6 +57,8 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         _settle.Interval = TimeSpan.FromMilliseconds(120);
         _settle.IsRepeating = false;
         _settle.Tick += (_, _) => Guard(Refresh);
+        _minHook = PInvoke.SetWinEventHook(0x0016 /*MINIMIZESTART*/, 0x0017 /*MINIMIZEEND*/, HMODULE.Null, &OnMinimize, 0, 0,
+            PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
         bars.Foreground.Changed += OnForeground;
         bars.BarsRebuilt += OnForeground;
         Guard(Refresh);
@@ -80,15 +86,37 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     /// <summary>Yalnızca konum: sürükleme sırasında her hareket olayında (renk örneklemesi yok, ucuz).</summary>
     private void Follow()
     {
-        if (_window is null) return;
+        if (_window is null || Environment.TickCount64 < _animatingUntil) return;
         var area = AreaFor(_target, out _);
         if (area is not { } a) { _window.Hide(); return; }
         _window.Move(new RECT { left = a.Left, top = a.Top, right = a.Right, bottom = a.Bottom });
         _window.Show();
     }
 
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static void OnMinimize(HWINEVENTHOOK hook, uint evt, HWND hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        var self = _instance;
+        if (self is null || idObject != 0) return;
+        // Animasyon sürerken gizli kal; bitince yerleştir ve rengi oku.
+        self._animatingUntil = Environment.TickCount64 + RestoreAnimMs;
+        self._window?.Hide();
+        self._settle.Stop();
+        self._settle.Interval = TimeSpan.FromMilliseconds(RestoreAnimMs + 20);
+        self._settle.Start();
+    }
+
     private void Refresh()
     {
+        _settle.Interval = TimeSpan.FromMilliseconds(150);
+        if (Environment.TickCount64 < _animatingUntil)
+        {
+            _window?.Hide();
+            _settle.Stop();
+            _settle.Interval = TimeSpan.FromMilliseconds(_animatingUntil - Environment.TickCount64 + 20);
+            _settle.Start();
+            return;
+        }
         HWND fg = _bars.Foreground.Foreground;
         _target = fg;
         HookProcess(fg);
@@ -213,6 +241,7 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     {
         _settle.Stop();
         if (!_hook.IsNull) PInvoke.UnhookWinEvent(_hook);
+        if (!_minHook.IsNull) PInvoke.UnhookWinEvent(_minHook);
         _bars.Foreground.Changed -= OnForeground;
         _bars.BarsRebuilt -= OnForeground;
         _window?.Dispose();
