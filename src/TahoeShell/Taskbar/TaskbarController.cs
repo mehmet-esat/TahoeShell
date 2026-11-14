@@ -21,6 +21,16 @@ internal sealed unsafe class TaskbarController : IDisposable
     private static TaskbarController? _active;
     private HWINEVENTHOOK _showHook;
     private bool _hidden;
+    private uint _hookPid;
+
+    private static uint ExplorerPid()
+    {
+        HWND shell = PInvoke.GetShellWindow();
+        if (shell.IsNull) return 0;
+        uint pid;
+        PInvoke.GetWindowThreadProcessId(shell, &pid);
+        return pid;
+    }
 
     public TaskbarOriginalState ReadCurrent()
     {
@@ -34,9 +44,16 @@ internal sealed unsafe class TaskbarController : IDisposable
     {
         _hidden = true;
         _active = this;
+        // Kanca yalnızca Explorer'ın sürecine (sistem genelindeki her pencere gösteriminde uyanmasın). Explorer yeniden
+        // başlayınca TaskbarCreated ile buraya yeniden gelinir: süreç değiştiyse kanca yenilenir. Explorer yoksa (0) tümü.
+        uint pid = ExplorerPid();
+        if (!_showHook.IsNull && pid != _hookPid) { PInvoke.UnhookWinEvent(_showHook); _showHook = default; }
         if (_showHook.IsNull)
+        {
             _showHook = PInvoke.SetWinEventHook(PInvoke.EVENT_OBJECT_SHOW, PInvoke.EVENT_OBJECT_SHOW,
-                HMODULE.Null, &OnShow, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+                HMODULE.Null, &OnShow, pid, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+            _hookPid = pid;
+        }
         foreach (var hwnd in FindAll()) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_HIDE);
     }
 

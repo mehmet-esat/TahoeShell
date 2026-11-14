@@ -117,7 +117,7 @@ internal sealed class PanelController : IDisposable
             PanelKind.Network when _services.Network is { } net => PanelWindow.Open(_host, place, ctx => new NetworkPanel(_host, net, ctx)),
             PanelKind.ControlCenter => new ControlCenter.ControlCenterWindow(_host, place, _services),
             PanelKind.Notifications => new NotificationCenterWindow(_host, place, _services.Notifications),
-            _ => PanelWindow.Open(_host, place, ctx => SampleContent(ctx)),
+            _ => PanelWindow.Open(_host, place, ctx => Unavailable(ctx, kind)),
         };
         if (window.IsClosed) return; // odak alamadı
         _open = window;
@@ -134,24 +134,16 @@ internal sealed class PanelController : IDisposable
         };
     }
 
-    /// <summary>Task 3 çatı denemesi; Task 4–6'da gerçek içeriklerle değişir.</summary>
-    private PanelElement SampleContent(PanelContext ctx)
+    /// <summary>Hizmet (ses ya da ağ) başlatılamadıysa: sahte içerik yerine durumu ve ayarlara giden satırı gösterir.</summary>
+    private PanelElement Unavailable(PanelContext ctx, PanelKind kind)
     {
+        bool sound = kind == PanelKind.Volume;
         var stack = new PanelStack(_host);
-        stack.Add(new ListRow(_host, Glyphs.Ethernet, "Ethernet", "Bağlı · 2,5 Gbit/sn") { IconOn = true });
+        stack.Add(new ListRow(_host, sound ? Glyphs.Volume : Glyphs.WiFi, sound ? "Ses" : "Ağ",
+            sound ? "Ses aygıtlarına ulaşılamıyor" : "Ağ bilgisi alınamıyor"));
         stack.Add(new SeparatorLine(_host));
-        SwitchHeader? wifi = null;
-        wifi = new SwitchHeader(_host, "Wi‑Fi", on: true, onToggle: v => wifi!.On = v);
-        stack.Add(wifi);
-        stack.Add(new SectionLabel(_host, "Bilinen ağ"));
-        ListRow? home = null;
-        home = new ListRow(_host, Glyphs.WiFi, "EvAğı_5G", trailing: RowTrailing.Lock, onClick: () => home!.Busy = !home.Busy);
-        stack.Add(home);
-        stack.Add(new SectionLabel(_host, "Diğer ağlar"));
-        stack.Add(new ListRow(_host, Glyphs.WiFi, "Çok uzun bir kablosuz ağ adı ki satıra sığmasın diye", trailing: RowTrailing.Lock, onClick: () => { }));
-        stack.Add(new ThinSlider(_host, Glyphs.SpeakerLow, Glyphs.Volume, 0.34f, _ => { }) { InsetX = PanelMetrics.RowPadX, MarginY = 6 });
-        stack.Add(new SeparatorLine(_host));
-        stack.Add(new ListRow(_host, null, "Ağ Ayarları…", onClick: () => ctx.OpenUri("ms-settings:network")));
+        stack.Add(new ListRow(_host, null, sound ? "Ses Ayarları…" : "Ağ Ayarları…",
+            onClick: () => ctx.OpenUri(sound ? "ms-settings:sound" : "ms-settings:network")));
         return stack;
     }
 
