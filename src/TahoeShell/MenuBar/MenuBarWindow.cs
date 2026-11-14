@@ -124,6 +124,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         ApplyActive(animate: false);
         Show();
         UpdateFullscreen();
+        if (!_fullscreenHidden) ScheduleFit(); // kabuk yeniden başlayınca da yapıştırılmış pencereler çubuğun altında kalıyordu
     }
 
     private int HeightPx => (int)MathF.Round(HeightDip * Scale);
@@ -196,6 +197,10 @@ internal sealed class MenuBarWindow : SurfaceWindow
     // ---- Tam ekran (spec 7.3) ----
 
     private bool _fullscreenHidden;
+    private Windows.System.DispatcherQueueTimer? _fullscreenRecheck;
+
+    /// <summary>Bir çubuk tam ekran yüzünden gizlendi ya da geri geldi (dock da kendi durumunu yeniler).</summary>
+    public static event Action? FullscreenStateChanged;
 
     /// <summary>Herhangi bir çubuğa ABN_FULLSCREENAPP geldi: hepsi kendi monitörünü yeniden denetler.</summary>
     private static event Action? FullscreenHint;
@@ -220,12 +225,35 @@ internal sealed class MenuBarWindow : SurfaceWindow
         {
             Hide();
             _appBar.Release();
+            // Gizliyken: tam ekran pencere öne gelmeden (ör. öbür monitördeki video) kapanınca hiçbir olay gelmiyordu,
+            // çubuk ve dock F11'e basana kadar gizli kalıyordu. Saniyede bir yeniden bak (ucuz: WindowFromPoint).
+            if (_fullscreenRecheck is null)
+            {
+                _fullscreenRecheck = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+                _fullscreenRecheck.Interval = TimeSpan.FromSeconds(1);
+                _fullscreenRecheck.Tick += (_, _) => { try { UpdateFullscreen(); } catch (Exception e) { Host.LogError(e); } };
+            }
+            _fullscreenRecheck.Start();
         }
         else
         {
+            _fullscreenRecheck?.Stop();
             SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
             Show();
+            ScheduleFit();
         }
+        FullscreenStateChanged?.Invoke();
+    }
+
+    /// <summary>Dock da yerini aldıktan sonra bu monitörde yapıştırılmış (snap) pencereleri çalışma alanına sığdırır.</summary>
+    private void ScheduleFit()
+    {
+        var fit = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        fit.Interval = TimeSpan.FromMilliseconds(600);
+        fit.IsRepeating = false;
+        nint mon = Monitor.Handle;
+        fit.Tick += (_, _) => { try { WorkArea.FitArrangedWindows(mon); } catch (Exception e) { Host.LogError(e); } };
+        fit.Start();
     }
 
     /// <summary>true/false; null: karar verilemez (ortada kendi pencerelerimizden biri var), durum korunur.</summary>
@@ -567,6 +595,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         _tracker.Changed -= OnForegroundChanged;
         _tracker.Moved -= OnForegroundMoved;
         FullscreenHint -= UpdateFullscreen;
+        _fullscreenRecheck?.Stop();
         Host.WallpaperChanged -= RefreshTone;
         Host.ClockChanged -= OnClockChanged;
         _appBar?.Dispose();

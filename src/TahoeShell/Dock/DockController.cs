@@ -57,6 +57,7 @@ internal sealed unsafe partial class DockController : IDisposable
         bars.BarsRebuilt += Recreate;
         bars.Foreground.Changed += CheckFullscreenSoon;
         bars.Foreground.Moved += CheckFullscreenSoon;
+        MenuBarWindow.FullscreenStateChanged += CheckFullscreenSoon;
         Recreate();
 
         _poll = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -386,6 +387,7 @@ internal sealed unsafe partial class DockController : IDisposable
         _bars.BarsRebuilt -= Recreate;
         _bars.Foreground.Changed -= CheckFullscreenSoon;
         _bars.Foreground.Moved -= CheckFullscreenSoon;
+        MenuBarWindow.FullscreenStateChanged -= CheckFullscreenSoon;
         _window?.Dispose();
         _window = null;
         _tracker.Dispose();

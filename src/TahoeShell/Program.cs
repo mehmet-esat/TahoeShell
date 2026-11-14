@@ -77,7 +77,6 @@ internal static class Program
             switcher.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var hotCorners = new MenuBar.HotCornerController(host, menuBars);
-            using var trafficLights = new MenuBar.TrafficLightController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }
