@@ -542,6 +542,10 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             _dragging = true;
             HideLabel();
         }
+        // Büyütme sürüklerken de imleci izlesin: yoksa basılan yerde kalır, genişleyen dock diğer ikonları kaydırır ve
+        // bırakılan sıra (PinnedInsertIndex, büyümüş konumlara bakar) ekranda görünenden bir kayar.
+        _mouseRest = MouseRest(p.X);
+        Layout();
         float s = Scale, size = DockMetrics.Icon;
         float pillTop = WinH - DockMetrics.BottomGap - DockMetrics.Height;
         _dragRemove = it.Entry.Pinned && p.Y < pillTop - RemoveDistance;
