@@ -23,6 +23,24 @@ public class TaskbarMarkerTests : IDisposable
     }
 
     [Fact]
+    public void Marker_belongs_only_to_the_shell_that_wrote_it()
+    {
+        // Kapatıp hemen yeniden açınca eski bekçi, yeni kabuğun işaretini görüp görev çubuğunu geri getirmesin.
+        new TaskbarMarker(_tmp.Path).Write(new TaskbarOriginalState(false, OwnerPid: 42));
+        Assert.True(new TaskbarMarker(_tmp.Path).TryReadStale(out var s));
+        Assert.True(s.BelongsTo(42));
+        Assert.False(s.BelongsTo(7));
+    }
+
+    [Fact]
+    public void Marker_without_owner_belongs_to_everyone()
+    {
+        File.WriteAllText(_tmp.File("taskbar-modified.json"), """{"WasAutoHide":false}"""); // eski sürümün işareti
+        Assert.True(new TaskbarMarker(_tmp.Path).TryReadStale(out var s));
+        Assert.True(s.BelongsTo(7)); // güvenli taraf: görev çubuğunu geri getir
+    }
+
+    [Fact]
     public void Clear_removes_marker()
     {
         var m = new TaskbarMarker(_tmp.Path);

@@ -55,6 +55,27 @@ internal sealed unsafe class TaskbarController : IDisposable
             _hookPid = pid;
         }
         foreach (var hwnd in FindAll()) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_HIDE);
+        // Yedek: Explorer çubuğu kendi kendine de gizleyip gösteriyor (kapat-aç sırasında ölçüldü); kancadan kaçan bir
+        // gösterim çubuğu kalıcı olarak altta bırakıyordu. Seyrek denetim (iş parçacığı zamanlayıcısı, mesaj döngüsünde).
+        if (_guardTimer == 0) _guardTimer = PInvoke.SetTimer(HWND.Null, 0, GuardMs, &OnGuard);
+    }
+
+    private const uint GuardMs = 2000;
+    private nuint _guardTimer;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static void OnGuard(HWND hwnd, uint msg, nuint id, uint time)
+    {
+        if (_active is not { _hidden: true }) return;
+        foreach (var h in FindAll())
+            if (PInvoke.IsWindowVisible(h) && !IsOwn(h)) PInvoke.ShowWindow(h, SHOW_WINDOW_CMD.SW_HIDE);
+    }
+
+    private static bool IsOwn(HWND h)
+    {
+        uint pid;
+        PInvoke.GetWindowThreadProcessId(h, &pid);
+        return pid == (uint)Environment.ProcessId; // tepsi devralma penceremiz (zaten görünmez)
     }
 
     /// <summary>Görev çubuklarını yeniden gösterir. Otomatik gizleme kalıcı karar olduğundan değiştirilmez.</summary>
@@ -62,6 +83,7 @@ internal sealed unsafe class TaskbarController : IDisposable
     {
         _hidden = false;
         if (!_showHook.IsNull) { PInvoke.UnhookWinEvent(_showHook); _showHook = default; }
+        if (_guardTimer != 0) { PInvoke.KillTimer(HWND.Null, _guardTimer); _guardTimer = 0; }
         foreach (var hwnd in FindAll()) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOWNA);
     }
 

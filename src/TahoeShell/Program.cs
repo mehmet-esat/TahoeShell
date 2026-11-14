@@ -44,7 +44,7 @@ internal static class Program
         // Önceki süreç çöktüyse önce görev çubuğunu geri getir.
         if (marker.TryReadStale(out _)) taskbar.RestoreAll();
 
-        TaskbarOriginalState original = taskbar.ReadCurrent();
+        TaskbarOriginalState original = taskbar.ReadCurrent() with { OwnerPid = Environment.ProcessId };
         marker.Write(original);
         StartWatchdog();
         taskbar.HideAll();
@@ -120,7 +120,9 @@ internal static class Program
         // Kabuk çöktüyse kapattığı Windows bildirim balonlarını geri aç (temiz çıkışta işaret zaten silinmiştir).
         Hud.BannerSuppressor.RestoreFromMarker(DataDir);
         var marker = new TaskbarMarker(DataDir);
-        if (marker.TryReadStale(out _))
+        // Kabuk kapatılıp hemen yeniden açıldıysa işaret artık yeni kabuğundur: ona dokunma, yoksa görev çubuğu
+        // yeni kabuk çalışırken geri gelirdi.
+        if (marker.TryReadStale(out var state) && state.BelongsTo(parentPid))
         {
             new TaskbarController().RestoreAll();
             marker.Clear();

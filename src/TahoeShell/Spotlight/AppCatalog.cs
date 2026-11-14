@@ -8,8 +8,12 @@ using TahoeShell.Hosting;
 namespace TahoeShell.Spotlight;
 
 /// <summary>Spotlight ve Uygulamalar görünümünde gösterilen bir uygulama.</summary>
-internal sealed class AppEntry(string key, string name, string? lnk, string? exe, string? aumid, byte[]? logo, bool noise = false)
+internal sealed class AppEntry(string key, string name, string? lnk, string? exe, string? aumid, byte[]? logo, bool noise = false,
+    bool fullTrust = false)
 {
+    /// <summary>Paketli ama tam güvenli masaüstü uygulaması (Terminal, Teams…): Windows'ta yönetici olarak çalıştırılabilir.</summary>
+    public bool FullTrust { get; } = fullTrust;
+
     /// <summary>Sistem/geliştirici aracı: Uygulamalar ızgarasında gösterilmez (aramada bulunur).</summary>
     public bool Noise { get; } = noise;
 
@@ -122,6 +126,7 @@ internal sealed partial class AppCatalog : IDisposable
                 if (pkg.IsFramework || pkg.IsResourcePackage || pkg.IsStub) continue;
                 bool noise = AppVisibility.IsNoisePackage(pkg.Id.FamilyName,
                     pkg.SignatureKind == Windows.ApplicationModel.PackageSignatureKind.System);
+                bool fullTrust = IsFullTrust(pkg);
                 foreach (var entry in await pkg.GetAppListEntriesAsync())
                 {
                     string name = entry.DisplayInfo.DisplayName;
@@ -139,12 +144,26 @@ internal sealed partial class AppCatalog : IDisposable
                         logo = await TrimAsync(logo);
                     }
                     catch (Exception) { } // logosuz uygulama da listelenir
-                    result.Add(new AppEntry("aumid:" + aumid.ToLowerInvariant(), name, null, null, aumid, logo, noise));
+                    result.Add(new AppEntry("aumid:" + aumid.ToLowerInvariant(), name, null, null, aumid, logo, noise, fullTrust));
                 }
             }
             catch (Exception) { } // bozuk/erişilemeyen paket
         }
         return result;
+    }
+
+    /// <summary>
+    /// Paket bildiriminde tam güvenli giriş noktası var mı (Windows'un "Yönetici olarak çalıştır" sunduğu uygulamalar;
+    /// Hesap Makinesi gibi saf Mağaza uygulamaları yönetici olarak açılamaz).
+    /// </summary>
+    private static bool IsFullTrust(Windows.ApplicationModel.Package pkg)
+    {
+        try
+        {
+            string manifest = Path.Combine(pkg.InstalledLocation.Path, "AppxManifest.xml");
+            return File.Exists(manifest) && File.ReadAllText(manifest).Contains("Windows.FullTrustApplication", StringComparison.Ordinal);
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>
@@ -240,12 +259,20 @@ internal sealed partial class AppCatalog : IDisposable
         return _jumbo[key] = icon;
     }
 
-    public void Launch(AppEntry app)
+    /// <summary>Yönetici olarak çalıştırılabilir mi: kısayolu/exe'si olanlar ve tam güvenli paketli uygulamalar.</summary>
+    public static bool CanRunAsAdmin(AppEntry app) => (app.LnkPath ?? app.ExePath) != null || (app.Aumid != null && app.FullTrust);
+
+    public void Launch(AppEntry app, bool asAdmin = false)
     {
         try
         {
-            string target = app.Aumid != null ? @"shell:AppsFolder\" + app.Aumid : app.LnkPath ?? app.ExePath!;
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })?.Dispose();
+            string shellTarget = app.Aumid != null ? @"shell:AppsFolder\" + app.Aumid : app.LnkPath ?? app.ExePath!;
+            var psi = asAdmin && CanRunAsAdmin(app)
+                // "runas": Windows UAC onayını kendisi sorar (Başlat menüsündeki "Yönetici olarak çalıştır" ile aynı).
+                ? new ProcessStartInfo(app.LnkPath ?? app.ExePath ?? shellTarget) { UseShellExecute = true, Verb = "runas" }
+                : new ProcessStartInfo(shellTarget) { UseShellExecute = true };
+            try { Process.Start(psi)?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { return; } // UAC'de "Hayır"
             var counts = _host.Config.LaunchCounts;
             counts[app.Key] = counts.GetValueOrDefault(app.Key) + 1;
             _host.ConfigStore.Save(_host.Config);

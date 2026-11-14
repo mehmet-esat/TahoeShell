@@ -2,12 +2,14 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using TahoeShell.Core.Dock;
+using TahoeShell.Core.Menus;
 using TahoeShell.Core.Spotlight;
 using TahoeShell.Core.Theming;
 using TahoeShell.Dock;
 using TahoeShell.Glass;
 using TahoeShell.Hosting;
 using TahoeShell.MenuBar;
+using TahoeShell.Menus;
 using TahoeShell.Monitors;
 using TahoeShell.Text;
 using Windows.UI.Composition;
@@ -24,7 +26,8 @@ internal enum SpotlightMode { All, Apps, Files }
 /// Spotlight (macOS Tahoe tanıtım videosundan): boşken ekranın üst kısmında cam bir arama kapsülü ve yanında
 /// yuvarlak kip düğmeleri (Uygulamalar, Dosyalar). Yazınca ya da bir kip seçilince tek cam panele dönüşür:
 /// üstte arama satırı, altında bölümlü sonuçlar; Uygulamalar kipinde 5 sütunlu ikon ızgarası.
-/// Klavye: yaz, ↑↓ (ızgarada ←→ de), Enter aç, Ctrl+Enter dosyayı klasöründe göster, Tab kip değiştir,
+/// Klavye: yaz, ↑↓ (ızgarada ←→ de), Enter aç, Ctrl+Enter dosyayı klasöründe göster, Ctrl+Shift+Enter (ya da
+/// Ctrl+Shift+tık) uygulamayı yönetici olarak çalıştır, sağ tık uygulama menüsü, Tab kip değiştir,
 /// Esc önce metni, sonra kipi temizler, sonra kapatır. Dışarı tıklama ya da odak kaybı kapatır.
 /// </summary>
 internal sealed partial class SpotlightWindow : SurfaceWindow
@@ -47,6 +50,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         public string? Sub;
         public Func<IconVisual?>? MakeIcon;
         public Action<bool>? Run; // bool: Ctrl (klasörde göster)
+        public AppEntry? App; // uygulama öğesi: sağ tık menüsü ve Ctrl+Shift ile yönetici olarak çalıştırma
         public ContainerVisual? Visual;
         public ShapeVisual? Highlight;
         public TextVisual? T1, T2;
@@ -57,6 +61,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
     private readonly FileIndex _files;
     private readonly DockIcons _icons;
     private readonly HWND _previousForeground;
+    private readonly MonitorInfo _monitor;
     private readonly GlassStyle _style;
 
     private readonly ContainerVisual _collapsed;
@@ -91,6 +96,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _icons = icons;
         _mode = mode;
         _previousForeground = previousForeground;
+        _monitor = monitor;
         _style = Themes.For(host.Theme);
         var c = host.Compositor;
 
@@ -324,14 +330,49 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
             _items.Add(new Item
             {
                 Kind = ItemKind.Cell, Title = app.Name, Pos = new(16 + col * CellW, _y), Size = new(CellW, CellH),
-                MakeIcon = () => AppIcon(app, CellIcon), Run = _ => { _apps.Launch(app); Close(restoreFocus: false); },
+                MakeIcon = () => AppIcon(app, CellIcon), Run = _ => { _apps.Launch(app); Close(restoreFocus: false); }, App = app,
             });
         }
         if (apps.Count > 0) _y += CellH;
     }
 
-    private void AppRow(AppEntry app) =>
+    private void AppRow(AppEntry app)
+    {
         Row(app.Name, "Uygulama", () => AppIcon(app, 30), _ => { _apps.Launch(app); Close(restoreFocus: false); });
+        _items[^1].App = app;
+    }
+
+    private void RunAsAdmin(AppEntry app)
+    {
+        Close(restoreFocus: false);
+        _apps.Launch(app, asAdmin: true);
+    }
+
+    private bool _menuOpen;
+
+    /// <summary>
+    /// Uygulama öğesinin sağ tık menüsü. Menü odağı alırken Spotlight açık kalır; Esc ile menü kapanınca odak
+    /// Spotlight'a döner, başka bir pencereye tıklanınca ikisi birlikte kapanır.
+    /// </summary>
+    private void ShowAppMenu(AppEntry app)
+    {
+        var items = new List<MenuItem> { new("Aç", () => { Close(restoreFocus: false); _apps.Launch(app); }) };
+        if (AppCatalog.CanRunAsAdmin(app))
+            items.Add(new MenuItem("Yönetici Olarak Çalıştır", () => RunAsAdmin(app), Shortcut: "Ctrl+Shift+↵"));
+        if ((app.ExePath ?? app.LnkPath) is { } path)
+        {
+            items.Add(MenuItem.Separator);
+            items.Add(new MenuItem("Dosya Konumunda Göster", () => { Close(restoreFocus: false); Open("explorer.exe", $"/select,\"{path}\""); }));
+        }
+        PInvoke.GetCursorPos(out var pt);
+        _menuOpen = true;
+        MenuWindow.Show(Host, items, new System.Drawing.Point(pt.X, pt.Y), _monitor, Handle, onClosed: () =>
+        {
+            _menuOpen = false;
+            // Odak yerleştikten sonra bak: Spotlight'a dönmediyse (dışarı tıklandı) Spotlight da kapanır.
+            Host.Post(() => { if (!_closing && PInvoke.GetForegroundWindow() != Handle) Close(restoreFocus: false); });
+        });
+    }
 
     private void FileRow(FileHit f)
     {
@@ -686,7 +727,11 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
     {
         if (_sel < 0 || _sel >= _selectable.Count) return;
         var it = _items[_selectable[_sel]];
-        try { it.Run?.Invoke(ctrl); }
+        try
+        {
+            if (ctrl && Shift && it.App is { } app && AppCatalog.CanRunAsAdmin(app)) RunAsAdmin(app); // Başlat menüsündeki gibi
+            else it.Run?.Invoke(ctrl);
+        }
         catch (Exception e) { Host.LogError(e); }
     }
 
@@ -844,7 +889,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         if (_closing) { handled = false; return 0; }
         switch (msg)
         {
-            case PInvoke.WM_ACTIVATE when (w.Value & 0xFFFF) == 0 && _shown:
+            case PInvoke.WM_ACTIVATE when (w.Value & 0xFFFF) == 0 && _shown && !_menuOpen: // sağ tık menüsü odağı alınca açık kal
                 Close(restoreFocus: false);
                 return 0;
 
@@ -877,6 +922,18 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
                 if (ClickInField(p)) return 0;
                 int k = SelectableAt(p);
                 if (k >= 0) { _sel = k; RunSelected(Ctrl); }
+                return 0;
+            }
+
+            case PInvoke.WM_RBUTTONUP:
+            {
+                int k = SelectableAt(Dip(l));
+                if (k >= 0 && _items[_selectable[k]].App is { } app)
+                {
+                    _sel = k;
+                    UpdateSelectionVisuals();
+                    ShowAppMenu(app);
+                }
                 return 0;
             }
 

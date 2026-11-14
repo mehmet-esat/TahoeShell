@@ -3,8 +3,12 @@ using System.Text.Json.Serialization;
 
 namespace TahoeShell.Core.Taskbar;
 
-/// <summary>Görev çubuğunun TahoeShell başlamadan önceki durumu.</summary>
-public sealed record TaskbarOriginalState(bool WasAutoHide);
+/// <summary>Görev çubuğunun TahoeShell başlamadan önceki durumu; <paramref name="OwnerPid"/> işareti yazan kabuk (0: bilinmiyor).</summary>
+public sealed record TaskbarOriginalState(bool WasAutoHide, int OwnerPid = 0)
+{
+    /// <summary>Bu işaret o kabuğun mu? Sahibi bilinmeyen işaret herkese aittir (güvenli taraf: geri getir).</summary>
+    public bool BelongsTo(int pid) => OwnerPid == 0 || OwnerPid == pid;
+}
 
 /// <summary>
 /// Çökme güvenliği işareti (spec 7.7): görev çubuğu gizlenmeden önce özgün durum diske yazılır,

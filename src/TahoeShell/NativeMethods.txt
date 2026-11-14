@@ -171,3 +171,7 @@ WM_RBUTTONDOWN
 AllowSetForegroundWindow
 ChangeWindowMessageFilterEx
 EnableWindow
+
+SetTimer
+KillTimer
+GetCursorPos
