@@ -149,7 +149,7 @@ internal sealed partial class AppCatalog : IDisposable
     /// Mağaza logoları küçük bir simgenin etrafında geniş saydam boşlukla gelir (görev çubuğu plakası için);
     /// Tahoe ızgarasında diğer ikonlarla aynı boyda görünsün diye saydam kenarlar kırpılır (kare kalır).
     /// </summary>
-    private static async Task<byte[]> TrimAsync(byte[] png)
+    internal static async Task<byte[]> TrimAsync(byte[] png)
     {
         try
         {

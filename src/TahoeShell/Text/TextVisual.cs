@@ -116,7 +116,7 @@ internal sealed unsafe class TextVisual : IDisposable
             catch (Exception e) { host.LogError(e); return null; }
             finally { if (coll != null) coll->Release(); }
         }
-        return _family = Installed(host.Config.FontFamily) ?? Installed("Inter Variable") ?? Installed("Inter") ?? "Segoe UI Variable Text";
+        return _family = Installed(host.Config.FontFamily) ?? Installed("Inter Variable") ?? Installed("Inter Variable Text") ?? Installed("Inter") ?? "Segoe UI Variable Text";
     }
 
     private void OnDeviceReplaced(CompositionGraphicsDevice sender, RenderingDeviceReplacedEventArgs args) => Redraw();

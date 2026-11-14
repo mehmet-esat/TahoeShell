@@ -40,12 +40,20 @@ internal sealed unsafe partial class DockIcons : IDisposable
 
     public string Folder { get; }
 
+    /// <summary>
+    /// Kendi ürettiğimiz ikonlar (Mağaza paketlerinin logoları): kullanıcının Tahoe ikon klasörüne karışmasın diye ayrı.
+    /// </summary>
+    public string CacheFolder { get; }
+
+    private readonly HashSet<string> _packageLogoPending = new(StringComparer.OrdinalIgnoreCase);
+
     public event Action? Changed;
 
     public DockIcons(ShellHost host, string dataDir)
     {
         _host = host;
         Folder = Path.Combine(dataDir, "icons");
+        CacheFolder = Path.Combine(dataDir, "icon-cache");
         try
         {
             Directory.CreateDirectory(Folder);
@@ -122,7 +130,25 @@ internal sealed unsafe partial class DockIcons : IDisposable
         if (FindFile(DockIconNames.Candidates(id)) is { } file) return new Source(file, 0);
         string? src = DockItems.IsUri(id) ? DockIconNames.UriIconSource(id) : exePath;
         if (src is null) return new Source(null, 0);
-        return new Source(null, Extract(src, 0));
+        nint icon = Extract(src, 0);
+        // Mağaza uygulamalarının exe'lerinde çoğu zaman ikon kaynağı yok (ikon paketin logosunda): dock'ta boş kalıyordu.
+        if (icon == 0 && IsPackaged(src)) CachePackageLogo(src);
+        return new Source(null, icon);
+    }
+
+    private static bool IsPackaged(string path) =>
+        path.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Paketli exe'nin paket logosunu (Başlat'taki ikonu) <see cref="CacheFolder"/>'a &lt;exe&gt;.png olarak yazar; bitince
+    /// <see cref="Changed"/> ile dock yeniden kurulur ve <see cref="Resolve"/> dosyayı bulur. Klasör adı paketin tam adıdır.
+    /// </summary>
+    private void CachePackageLogo(string exePath)
+    {
+        string name = Path.GetFileNameWithoutExtension(exePath).ToLowerInvariant();
+        string target = Path.Combine(CacheFolder, name + ".png");
+        if (File.Exists(target) || !_packageLogoPending.Add(name)) return;
+        _ = PackageLogo.WriteAsync(exePath, target, _host, () => Changed?.Invoke());
     }
 
     private string? FindFile(IReadOnlyList<string> names)
@@ -130,6 +156,11 @@ internal sealed unsafe partial class DockIcons : IDisposable
         foreach (var n in names)
         {
             string p = Path.Combine(Folder, n);
+            if (File.Exists(p)) return p;
+        }
+        foreach (var n in names) // Tahoe ikonu yoksa: kendi ürettiğimiz paket logosu
+        {
+            string p = Path.Combine(CacheFolder, n);
             if (File.Exists(p)) return p;
         }
         return null;
