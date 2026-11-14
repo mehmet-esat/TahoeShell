@@ -3,11 +3,18 @@ namespace TahoeShell.Core.Dock;
 /// <summary>
 /// Dock ölçüleri (DIP). Kullanıcının verdiği macOS Tahoe dock görselinden oranlandı (2026-11-13): aralık ve iç boşluk
 /// ikonun ≈ ⅓'ü, hap köşesi ≈ %60'ı, ayırıcı ≈ 1,18 ikon; ilk 52/7/6 ölçüsü "çok büyük" bulundu, 40 "biraz küçük"
-/// bulundu; kullanıcı 45'te karar kıldı (2026-11-14), oranlar korunarak.
+/// bulundu. İkonlar büyük istenince dock'un kendisi büyütülmedi (2026-11-14): yuva 40 kalır, resim
+/// <see cref="FileIconRatio"/> ile büyür.
 /// </summary>
 public static class DockMetrics
 {
-    public const float Icon = 45, Gap = 15, PadX = 13, PadY = 15, Radius = 27, BottomGap = 6, Separator = 1, SeparatorHeight = 53;
+    public const float Icon = 40, Gap = 13, PadX = 12, PadY = 13, Radius = 24, BottomGap = 6, Separator = 1, SeparatorHeight = 47;
+
+    /// <summary>
+    /// Tahoe PNG ikonları yuvanın bu katında çizilir: resimlerin ~%13'ü saydam kenar, görünen kutu yuvanın ~%87'siydi
+    /// ve ikonlar küçük kalıyordu. Dock'un boyutu değişmeden ikon 45 DIP'teki kadar görünür.
+    /// </summary>
+    public const float FileIconRatio = 1.125f;
     public const float MaxScale = 1.75f, RangeIcons = 3, Dot = 3, DotGap = 5, LabelGap = 19;
     public const float SquircleRadiusRatio = 0.23f, SquircleIconRatio = 0.7f;
 

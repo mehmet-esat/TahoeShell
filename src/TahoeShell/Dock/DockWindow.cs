@@ -225,7 +225,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
     private static float IconDip(DockEntry e, float tile) =>
         e.Squircle ? tile * DockMetrics.SquircleIconRatio
         : e.Icon.File is null ? tile * DockMetrics.BareIconRatio // Windows ikonu: kendi kenar boşluğu az
-        : tile;
+        : tile * DockMetrics.FileIconRatio; // Tahoe resmi: saydam kenarı yuvanın dışına taşar, kutu büyür
 
     /// <summary>Öğeyi geçerli çizim boyutuna göre kurar (ikon o boyutta yeniden çizilir).</summary>
     private void SizeItem(Item it)
