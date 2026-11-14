@@ -10,7 +10,7 @@ public static class WallpaperGeometry
     /// <summary>
     /// Monitörün üst <paramref name="stripPx"/> piksellik şeridinin görüntüde denk geldiği bölge.
     /// Şerit görüntünün dışındaysa (sığdır/ortala boşluğu) null: o zaman arka plan rengi geçerlidir.
-    /// Döşe ve yay yaklaşık olarak sırasıyla ortala ve doldur gibi ele alınır.
+    /// Döşe yaklaşık olarak ortala gibi ele alınır; yay için <see cref="SpanStripSource"/>.
     /// </summary>
     public static SourceRect? TopStripSource(int imageW, int imageH, int monitorW, int monitorH, int stripPx, WallpaperFit fit)
     {
@@ -45,6 +45,21 @@ public static class WallpaperGeometry
         double y1 = (stripPx - offY) / scale;
         double x0 = Math.Max(0, -offX) / scale;
         double x1 = Math.Min(monitorW - offX, imageW * scale) / scale;
+        return Clamp(x0, y0, x1 - x0, y1 - y0, imageW, imageH);
+    }
+
+    /// <summary>
+    /// Yay (span): tek görüntü tüm monitörleri kapsayan dikdörtgeni doldurur (en-boy korunur, ortalanır); monitörün
+    /// üst şeridi o büyük resmin kendi bölgesine denk gelir.
+    /// </summary>
+    public static SourceRect? SpanStripSource(int imageW, int imageH, Rect virtualScreen, Rect monitor, int stripPx)
+    {
+        if (imageW <= 0 || imageH <= 0 || virtualScreen.Width <= 0 || virtualScreen.Height <= 0) return null;
+        double scale = Math.Max((double)virtualScreen.Width / imageW, (double)virtualScreen.Height / imageH);
+        double offX = (virtualScreen.Width - imageW * scale) / 2, offY = (virtualScreen.Height - imageH * scale) / 2;
+        double sx0 = monitor.Left - virtualScreen.Left, sy0 = monitor.Top - virtualScreen.Top;
+        double x0 = (sx0 - offX) / scale, x1 = (sx0 + monitor.Width - offX) / scale;
+        double y0 = (sy0 - offY) / scale, y1 = (sy0 + stripPx - offY) / scale;
         return Clamp(x0, y0, x1 - x0, y1 - y0, imageW, imageH);
     }
 

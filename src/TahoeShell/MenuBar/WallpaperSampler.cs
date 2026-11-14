@@ -90,6 +90,13 @@ internal static unsafe class WallpaperSampler
         return TextToneRule.RelativeLuminance(bgra);
     }
 
+    /// <summary>Tüm monitörleri kapsayan dikdörtgen (sanal ekran).</summary>
+    private static Rect VirtualScreen()
+    {
+        int x = PInvoke.GetSystemMetrics(Windows.Win32.UI.WindowsAndMessaging.SYSTEM_METRICS_INDEX.SM_XVIRTUALSCREEN), y = PInvoke.GetSystemMetrics(Windows.Win32.UI.WindowsAndMessaging.SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN);
+        return new Rect(x, y, x + PInvoke.GetSystemMetrics(Windows.Win32.UI.WindowsAndMessaging.SYSTEM_METRICS_INDEX.SM_CXVIRTUALSCREEN), y + PInvoke.GetSystemMetrics(Windows.Win32.UI.WindowsAndMessaging.SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN));
+    }
+
     private static double? SampleFile(string path, Rect monitor, int stripPx, WallpaperFit fit)
     {
         IWICImagingFactory* factory = null;
@@ -109,7 +116,9 @@ internal static unsafe class WallpaperSampler
             uint w, h;
             frame->GetSize(&w, &h);
 
-            var src = WallpaperGeometry.TopStripSource((int)w, (int)h, monitor.Width, monitor.Height, stripPx, fit);
+            var src = fit == WallpaperFit.Span
+                ? WallpaperGeometry.SpanStripSource((int)w, (int)h, VirtualScreen(), monitor, stripPx)
+                : WallpaperGeometry.TopStripSource((int)w, (int)h, monitor.Width, monitor.Height, stripPx, fit);
             if (src is not { } s) return null;
 
             factory->CreateFormatConverter(&converter);

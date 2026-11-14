@@ -61,4 +61,16 @@ public class WallpaperGeometryTests
         var s = WallpaperGeometry.TopStripSource(64, 36, 2560, 1440, 28, WallpaperFit.Stretch)!.Value;
         Assert.True(s.Height >= 1);
     }
+    [Fact]
+    public void Span_two_monitors_each_gets_its_half()
+    {
+        // İki 1920×1080 monitör yan yana, görüntü 3840×1080: her biri kendi yarısını görür.
+        var virt = new Rect(0, 0, 3840, 1080);
+        var left = WallpaperGeometry.SpanStripSource(3840, 1080, virt, new Rect(0, 0, 1920, 1080), 28)!.Value;
+        var right = WallpaperGeometry.SpanStripSource(3840, 1080, virt, new Rect(1920, 0, 3840, 1080), 28)!.Value;
+        Assert.Equal(0, left.X, 3);
+        Assert.Equal(1920, right.X, 3);
+        Assert.Equal(1920, right.Width, 3);
+        Assert.Equal(28, right.Height, 3);
+    }
 }
