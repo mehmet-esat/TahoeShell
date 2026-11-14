@@ -132,11 +132,7 @@ internal sealed class VolumeHudWindow : SurfaceWindow
         opacity.InsertKeyFrame(1, 0);
         opacity.Duration = TimeSpan.FromMilliseconds(250);
         Root.StartAnimation("Opacity", opacity);
-        var t = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        t.Interval = TimeSpan.FromMilliseconds(270);
-        t.IsRepeating = false;
-        t.Tick += (_, _) => { Dispose(); onClosed(); };
-        t.Start();
+        Host.After(TimeSpan.FromMilliseconds(270), () => { Dispose(); onClosed(); });
     }
 
     // Göstergeye tıklama alttaki pencereye geçer.

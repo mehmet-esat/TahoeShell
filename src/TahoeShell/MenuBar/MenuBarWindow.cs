@@ -249,12 +249,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
     /// <summary>Dock da yerini aldıktan sonra bu monitörde yapıştırılmış (snap) pencereleri çalışma alanına sığdırır.</summary>
     private void ScheduleFit()
     {
-        var fit = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        fit.Interval = TimeSpan.FromMilliseconds(600);
-        fit.IsRepeating = false;
         nint mon = Monitor.Handle;
-        fit.Tick += (_, _) => { try { WorkArea.FitArrangedWindows(mon); } catch (Exception e) { Host.LogError(e); } };
-        fit.Start();
+        Host.After(TimeSpan.FromMilliseconds(600), () => WorkArea.FitArrangedWindows(mon));
     }
 
     /// <summary>Tam ekran nedeniyle gizli mi.</summary>

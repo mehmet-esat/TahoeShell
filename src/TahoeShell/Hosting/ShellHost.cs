@@ -149,6 +149,28 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
         catch (Exception e) { LogError(e); }
     });
 
+    private readonly HashSet<Windows.System.DispatcherQueueTimer> _oneShots = [];
+
+    /// <summary>
+    /// İşi <paramref name="delay"/> sonra UI iş parçacığında bir kez çalıştırır. Zamanlayıcı tetiklenene kadar burada
+    /// tutulur: yalnızca yerel değişkende tutulan zamanlayıcı çöp toplayıcıyla gidince hiç tetiklenmiyordu (kapanan
+    /// Spotlight penceresi ekranın ortasında görünmez ama "görünür" kalıyor, tam ekran algılamayı kör ediyordu).
+    /// </summary>
+    public void After(TimeSpan delay, Action action)
+    {
+        var t = _dispatcher.CreateTimer();
+        t.Interval = delay;
+        t.IsRepeating = false;
+        _oneShots.Add(t);
+        t.Tick += (s, _) =>
+        {
+            _oneShots.Remove(s);
+            try { action(); }
+            catch (Exception e) { LogError(e); }
+        };
+        t.Start();
+    }
+
     public void LogError(Exception e)
     {
         try

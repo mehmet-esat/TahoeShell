@@ -244,15 +244,7 @@ internal sealed class MenuWindow : SurfaceWindow
         // macOS: menü kapanırken solar (150 ms); bu sürede girdi almaz, sonra bırakılır.
         PInvoke.EnableWindow(Handle, false);
         Fade(from: null, to: 0, ms: 150);
-        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(160);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            try { Dispose(); }
-            catch (Exception e) { Host.LogError(e); }
-        };
-        timer.Start();
+        Host.After(TimeSpan.FromMilliseconds(160), Dispose);
     }
 
     private void Fade(float? from, float to, int ms)

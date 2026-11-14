@@ -11,8 +11,17 @@ namespace TahoeShell.Dock;
 /// </summary>
 internal sealed unsafe partial class DockIcons : IDisposable
 {
-    public readonly record struct Source(string? File, nint HIcon)
+    /// <param name="Version">Dosyanın son yazılma zamanı: aynı adlı ikon değiştirilince kaynak eşit sayılmasın, dock
+    /// eski resmi göstermeye devam etmesin.</param>
+    public readonly record struct Source(string? File, nint HIcon, long Version = 0)
     {
+        public static Source FromFile(string file)
+        {
+            long v = 0;
+            try { v = System.IO.File.GetLastWriteTimeUtc(file).Ticks; } catch (Exception) { }
+            return new Source(file, 0, v);
+        }
+
         /// <summary>Windows ikonu: Tahoe'ya uysun diye beyaz squircle içinde.</summary>
         public bool NeedsSquircle => File is null;
     }
@@ -118,16 +127,12 @@ internal sealed unsafe partial class DockIcons : IDisposable
         // Bir dosya kopyalanırken birkaç olay gelir: tek yenileme.
         if (_pendingChange) return;
         _pendingChange = true;
-        var t = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        t.Interval = TimeSpan.FromMilliseconds(300);
-        t.IsRepeating = false;
-        t.Tick += (_, _) => { _pendingChange = false; Changed?.Invoke(); };
-        t.Start();
+        _host.After(TimeSpan.FromMilliseconds(300), () => { _pendingChange = false; Changed?.Invoke(); });
     }
 
     public Source Resolve(string id, string? exePath)
     {
-        if (FindFile(DockIconNames.Candidates(id)) is { } file) return new Source(file, 0);
+        if (FindFile(DockIconNames.Candidates(id)) is { } file) return Source.FromFile(file);
         string? src = DockItems.IsUri(id) ? DockIconNames.UriIconSource(id) : exePath;
         if (src is null) return new Source(null, 0);
         nint icon = Extract(src, 0);
@@ -184,7 +189,7 @@ internal sealed unsafe partial class DockIcons : IDisposable
 
     public Source Trash(bool full)
     {
-        if (FindFile(full ? ["trash-full.png", "trash-full.ico"] : ["trash.png", "trash.ico"]) is { } file) return new Source(file, 0);
+        if (FindFile(full ? ["trash-full.png", "trash-full.ico"] : ["trash.png", "trash.ico"]) is { } file) return Source.FromFile(file);
         var info = new SHSTOCKICONINFO { cbSize = (uint)sizeof(SHSTOCKICONINFO) };
         if (SHGetStockIconInfo(full ? 32u : 31u, 0 /*SHGSI_ICONLOCATION*/, &info) != 0) return new Source(null, 0);
         string path = new string(info.szPath);

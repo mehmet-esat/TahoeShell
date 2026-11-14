@@ -260,15 +260,7 @@ internal class PanelWindow : SurfaceWindow
         scale.Duration = TimeSpan.FromMilliseconds(130);
         _frame.StartAnimation("Opacity", opacity);
         _frame.StartAnimation("Scale", scale);
-        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(140);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            try { Dispose(); }
-            catch (Exception e) { Host.LogError(e); }
-        };
-        timer.Start();
+        Host.After(TimeSpan.FromMilliseconds(140), Dispose);
     }
 
     public bool IsClosed => _closing;

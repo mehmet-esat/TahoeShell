@@ -978,15 +978,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         opacity.InsertKeyFrame(1, 0, c.CreateCubicBezierEasingFunction(new Vector2(0.4f, 0f), new Vector2(1f, 1f)));
         opacity.Duration = TimeSpan.FromMilliseconds(120);
         Root.StartAnimation("Opacity", opacity);
-        var timer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(130);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
-        {
-            try { Dispose(); }
-            catch (Exception e) { Host.LogError(e); }
-        };
-        timer.Start();
+        Host.After(TimeSpan.FromMilliseconds(130), Dispose);
     }
 
     private bool _disposed;

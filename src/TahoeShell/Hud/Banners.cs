@@ -238,11 +238,7 @@ internal sealed class BannerWindow : SurfaceWindow
         slide.InsertKeyFrame(1, (Width + Margin) * Scale, ease);
         slide.Duration = TimeSpan.FromMilliseconds(260);
         Root.StartAnimation("Offset.X", slide);
-        var t = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        t.Interval = TimeSpan.FromMilliseconds(280);
-        t.IsRepeating = false;
-        t.Tick += (_, _) => Dispose();
-        t.Start();
+        Host.After(TimeSpan.FromMilliseconds(280), Dispose);
     }
 
     private Vector2 Local(LPARAM l) =>
