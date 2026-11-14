@@ -115,6 +115,7 @@ public class AppVisibilityTests
     [InlineData(null, "Accessibility", true)]
     [InlineData(null, "", false)]
     [InlineData(@"C:\WindowsApps\x.exe", "", false)] // "C:\Windows" önekine takılmamalı
+    [InlineData(@"C:\Windows\system32\Taskmgr.exe", "System Tools", false)] // Görev Yöneticisi görünür
     public void Shortcut_noise(string? target, string folder, bool noise) =>
         Assert.Equal(noise, AppVisibility.IsNoiseShortcut(target, folder, Win));
 

@@ -92,7 +92,9 @@ internal sealed partial class AppCatalog : IDisposable
             catch (Exception) { continue; }
             foreach (var lnk in files)
             {
-                string name = Path.GetFileNameWithoutExtension(lnk);
+                // Windows kısayolları diskte İngilizce adla durur ("Task Manager.lnk"); Türkçe adı desktop.ini'den gelir.
+                // Gezgin'in gösterdiği adı al: "görev" araması Görev Yöneticisi'ni bulamıyordu.
+                string name = DisplayName(lnk) ?? Path.GetFileNameWithoutExtension(lnk);
                 string folded = SearchRules.Fold(name);
                 if (Junk.Any(j => folded.Contains(SearchRules.Fold(j), StringComparison.Ordinal))) continue;
                 string? target = LnkReader.ReadTarget(lnk);
@@ -249,6 +251,18 @@ internal sealed partial class AppCatalog : IDisposable
             _host.ConfigStore.Save(_host.Config);
         }
         catch (Exception e) { _host.LogError(e); }
+    }
+
+    private const uint SHGFI_DISPLAYNAME = 0x200;
+
+    /// <summary>Kısayolun Gezgin'deki (yerelleştirilmiş) adı, uzantısız.</summary>
+    private static unsafe string? DisplayName(string lnk)
+    {
+        var info = new SHFILEINFOW();
+        if (SHGetFileInfoW(lnk, 0, &info, (uint)sizeof(SHFILEINFOW), SHGFI_DISPLAYNAME) == 0) return null;
+        string n = new string(info.szDisplayName);
+        if (n.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) n = n[..^4];
+        return string.IsNullOrWhiteSpace(n) ? null : n.Trim();
     }
 
     public int LaunchCount(AppEntry app) => _host.Config.LaunchCounts.GetValueOrDefault(app.Key);

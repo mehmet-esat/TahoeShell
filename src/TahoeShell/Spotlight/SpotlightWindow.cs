@@ -260,9 +260,10 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         // Bölümler en iyi eşleşmesine göre sıralanır (macOS'ta en iyi sonuç en üstte).
         var sections = new List<(int Best, Action Build)>();
         if (appRows.Count > 0)
-            sections.Add((appRows[0].Raw, () => { Header("Uygulamalar"); foreach (var a in appRows) AppRow(a.App); }));
+            // Aynı eşleşme türünde (ör. ikisi de baştan eşleşiyor) uygulamalar ayarlardan önce: "görev" → Görev Yöneticisi.
+            sections.Add((appRows.Max(a => a.Raw) / 100 * 100 + 50, () => { Header("Uygulamalar"); foreach (var a in appRows) AppRow(a.App); }));
         if (settingRows.Count > 0)
-            sections.Add((settingRows[0].Score, () =>
+            sections.Add((settingRows[0].Score / 100 * 100, () =>
             {
                 Header("Sistem Ayarları");
                 foreach (var (page, _) in settingRows)

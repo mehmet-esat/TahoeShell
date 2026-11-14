@@ -9,6 +9,8 @@ namespace TahoeShell.Core.Spotlight;
 public static class AppVisibility
 {
     /// <summary>Başlat menüsündeki bu klasörlerin altındaki kısayollar sistem/geliştirici araçlarıdır.</summary>
+    private static readonly HashSet<string> UsefulSystemTools = new(StringComparer.OrdinalIgnoreCase) { "taskmgr.exe" };
+
     private static readonly string[] NoiseFolders =
     [
         "windows tools", "windows araçları", "administrative tools", "yönetimsel araçlar", "windows kits",
@@ -31,6 +33,8 @@ public static class AppVisibility
     /// </summary>
     public static bool IsNoiseShortcut(string? target, string relativeFolder, string windowsDir)
     {
+        // Herkesin kullandığı sistem araçları gürültü sayılmaz (Uygulamalar ızgarasında görünür).
+        if (target != null && UsefulSystemTools.Contains(Path.GetFileName(target))) return false;
         string folder = relativeFolder.Replace('\\', '/').ToLowerInvariant();
         if (NoiseFolders.Any(n => folder.Split('/').Any(part => part == n))) return true;
         if (target != null && windowsDir.Length > 0 &&
