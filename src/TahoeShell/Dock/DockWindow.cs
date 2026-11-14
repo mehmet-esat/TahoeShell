@@ -99,7 +99,13 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         _hideTimer = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _hideTimer.Interval = TimeSpan.FromMilliseconds(500);
         _hideTimer.IsRepeating = false;
-        _hideTimer.Tick += (_, _) => { if (_autoHide && !_hover && _pressIndex < 0) SetAutoHidden(true); };
+        _hideTimer.Tick += (_, _) =>
+        {
+            if (!_autoHide || _hover || _pressIndex >= 0) return;
+            // İmleç hâlâ alt kenarda (dock'un yanında) duruyorsa inme: yoksa yoklama hemen geri çıkarır, dock yanıp söner.
+            if (CursorAtBottomEdge()) { _hideTimer.Start(); return; }
+            SetAutoHidden(true);
+        };
         host.ThemeChanged += Recolor;
         Reserve();
         _autoHidden = autoHide;
@@ -635,7 +641,20 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         }
         Reserve();
         if (!_autoHide) { Place(); Show(); }
+        // Tam ekrana girerken dock açıksa gizleme zamanlayıcısı SetAutoHidden'da boşa düşer ve _autoHidden false kalırdı;
+        // o zaman RevealIfHidden hiç çalışmaz, dock bir daha görünmezdi. Pencere gizli: durumu da öyle yaz.
+        else { _autoHidden = true; _hideTimer.Stop(); }
     }
+
+    private bool CursorAtBottomEdge()
+    {
+        System.Drawing.Point pt;
+        if (!GetCursorPos(&pt)) return false;
+        var b = _monitor.Bounds;
+        return pt.X >= b.Left && pt.X < b.Right && pt.Y >= b.Bottom - 2 && pt.Y < b.Bottom;
+    }
+
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetCursorPos(System.Drawing.Point* p);
 
     public override void Dispose()
     {
