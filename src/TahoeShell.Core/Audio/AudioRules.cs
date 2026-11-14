@@ -11,6 +11,14 @@ public static class AudioRules
     public static float FromPointer(float xDip, float widthDip) =>
         widthDip <= 0 ? 0 : Math.Clamp(xDip / widthDip, 0f, 1f);
 
+    /// <summary>Ses tuşu: macOS gibi 16 kademe; önce en yakın kademeye oturur, sonra bir kademe kayar.</summary>
+    public static float Key(float current, bool up)
+    {
+        float step = 1f / 16;
+        float snapped = MathF.Round(current / step) * step;
+        return Math.Clamp(snapped + (up ? step : -step), 0f, 1f);
+    }
+
     public static float Wheel(float current, int wheelDelta) =>
         Math.Clamp(current + wheelDelta / 120f * WheelStep, 0f, 1f);
 

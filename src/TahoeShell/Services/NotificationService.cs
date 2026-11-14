@@ -18,6 +18,8 @@ internal sealed class NotificationService
     private int _loading;
 
     public bool Allowed { get; private set; } = true;
+    /// <summary>En az bir kez okundu mu (balonlar ilk okumada var olanları yeni saymasın).</summary>
+    public bool Loaded { get; private set; }
     public IReadOnlyList<NotificationItem> Items { get; private set; } = [];
     public event Action? Changed;
 
@@ -54,7 +56,15 @@ internal sealed class NotificationService
                     }
                     catch (Exception) { } // okunamayan tek bildirim atlanır
                 }
-                _host.Post(() => { Allowed = true; Items = list; Changed?.Invoke(); });
+                _host.Post(() =>
+                {
+                    // Yoklamada aynı liste gelirse bildirim merkezi boşuna yeniden çizilmesin.
+                    bool same = Allowed && Items.Count == list.Count && Items.Select(i => i.Id).SequenceEqual(list.Select(i => i.Id));
+                    Allowed = true;
+                    Items = list;
+                    Loaded = true;
+                    if (!same) Changed?.Invoke();
+                });
             }
             catch (Exception e)
             {

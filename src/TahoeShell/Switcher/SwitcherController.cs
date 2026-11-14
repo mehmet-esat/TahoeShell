@@ -25,6 +25,9 @@ internal sealed class SwitcherController : IDisposable
     /// <summary>Windows tuşu tek başına basıldı (Başlat yerine Tahoe Uygulamalar açılır).</summary>
     public event Action? LauncherRequested;
 
+    /// <summary>Klavyedeki ses tuşu: +1, -1, 0 (sessiz).</summary>
+    public event Action<int>? VolumeKey;
+
     public SwitcherController(ShellHost host, MenuBarManager bars, DockController dock)
     {
         _host = host;
@@ -37,6 +40,8 @@ internal sealed class SwitcherController : IDisposable
             if (code == 4) { KeyboardHook.Open = true; OnKey(SwitchKey.OpenNext); }
             else if (code == 5) OnKey(SwitchKey.Next);
             else if (code == 6) { KeyboardHook.Open = false; OnKey(SwitchKey.Cancel); }
+            else if (code == 11) OnKey(SwitchKey.VolumeUp);
+            else if (code == 12) OnKey(SwitchKey.VolumeDown);
         };
     }
 
@@ -60,6 +65,9 @@ internal sealed class SwitcherController : IDisposable
             case SwitchKey.Launcher:
                 LauncherRequested?.Invoke();
                 break;
+            case SwitchKey.VolumeUp: VolumeKey?.Invoke(1); break;
+            case SwitchKey.VolumeDown: VolumeKey?.Invoke(-1); break;
+            case SwitchKey.VolumeMute: VolumeKey?.Invoke(0); break;
         }
     }
 

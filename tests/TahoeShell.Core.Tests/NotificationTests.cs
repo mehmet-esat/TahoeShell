@@ -31,3 +31,30 @@ public class NotificationTests
         Assert.Equal("Kasım", CalendarRules.MonthName(2026, 11));
     }
 }
+
+public class BannerMarkerTests
+{
+    [Fact]
+    public void Roundtrip_and_clear()
+    {
+        using var dir = new TempDir();
+        var m = new TahoeShell.Core.Notifications.BannerMarker(dir.Path);
+        Assert.Empty(m.Read());
+        m.Write([new("Claude_pzs8sxrjxfjjc!Claude", null), new("com.squirrel.Discord.Discord", 1)]);
+        var r = m.Read();
+        Assert.Equal(2, r.Count);
+        Assert.Null(r[0].Original);
+        Assert.Equal(1, r[1].Original);
+        m.Clear();
+        Assert.Empty(m.Read());
+    }
+
+    [Theory]
+    [InlineData(0.5f, true, 0.5625f)]
+    [InlineData(0.5f, false, 0.4375f)]
+    [InlineData(0.51f, true, 0.5625f)]
+    [InlineData(1f, true, 1f)]
+    [InlineData(0.02f, false, 0f)]
+    public void Volume_key_steps_by_sixteenths(float cur, bool up, float expected) =>
+        Assert.Equal(expected, TahoeShell.Core.Audio.AudioRules.Key(cur, up), 4);
+}

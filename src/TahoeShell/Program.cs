@@ -24,11 +24,11 @@ internal static class Program
 #endif
 
         if (args is [("--spotlight" or "--apps" or "--notifications" or "--switcher" or "--switcher-next" or "--switcher-cancel"
-                or "--mission" or "--cc" or "--network" or "--volume") and var command])
+                or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test") and var command])
             return SendCommand(command switch
             {
                 "--apps" => 2, "--notifications" => 3, "--switcher" => 4, "--switcher-next" => 5, "--switcher-cancel" => 6,
-                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, _ => 1,
+                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, _ => 1,
             });
 
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
@@ -52,6 +52,7 @@ internal static class Program
             if (Interlocked.Exchange(ref restored, 1) != 0) return;
             taskbar.RestoreAll();
             marker.Clear();
+            Hud.BannerSuppressor.RestoreFromMarker(DataDir); // Windows bildirim balonları geri
         }
         AppDomain.CurrentDomain.UnhandledException += (_, _) => Restore();
 
@@ -71,6 +72,9 @@ internal static class Program
             using var spotlight = new Spotlight.SpotlightController(host, menuBars, dock);
             using var switcher = new Switcher.SwitcherController(host, menuBars, dock);
             switcher.LauncherRequested += () => spotlight.Toggle(Spotlight.SpotlightMode.Apps, null);
+            using var volumeHud = new Hud.VolumeHudController(host, menuBars, services);
+            using var banners = new Hud.BannerController(host, menuBars, services.Notifications, DataDir);
+            switcher.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
@@ -109,6 +113,8 @@ internal static class Program
         }
         catch (ArgumentException) { } // süreç zaten bitmiş
 
+        // Kabuk çöktüyse kapattığı Windows bildirim balonlarını geri aç (temiz çıkışta işaret zaten silinmiştir).
+        Hud.BannerSuppressor.RestoreFromMarker(DataDir);
         var marker = new TaskbarMarker(DataDir);
         if (marker.TryReadStale(out _))
         {

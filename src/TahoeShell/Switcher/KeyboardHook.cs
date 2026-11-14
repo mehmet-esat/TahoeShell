@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace TahoeShell.Switcher;
 
-internal enum SwitchKey { OpenNext, OpenPrev, Next, Prev, Commit, Cancel, Launcher }
+internal enum SwitchKey { OpenNext, OpenPrev, Next, Prev, Commit, Cancel, Launcher, VolumeUp, VolumeDown, VolumeMute }
 
 /// <summary>
 /// Alt+Tab'ı yakalayan düşük düzey klavye kancası. Kendi iş parçacığında ve mesaj döngüsünde çalışır, böylece kabuğun
@@ -100,6 +100,14 @@ internal static unsafe partial class KeyboardHook
         if ((k->flags & LLKHF_INJECTED) != 0) return false;
         uint vk = k->vkCode;
         bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+
+        // Ses tuşları: Windows'un kutusu yerine Tahoe göstergesi (tam ekran oyunda Windows'unki).
+        if (vk is 0xAD or 0xAE or 0xAF)
+        {
+            if (ForegroundIsFullscreen()) return false;
+            if (down) _pressed?.Invoke(vk == 0xAF ? SwitchKey.VolumeUp : vk == 0xAE ? SwitchKey.VolumeDown : SwitchKey.VolumeMute);
+            return true; // basma ve bırakma yutulur
+        }
 
         // Windows tuşu tek başına: Başlat menüsü yerine Tahoe Uygulamalar. Win+E gibi kombinasyonlara dokunulmaz.
         if (vk is VK_LWIN or VK_RWIN)
