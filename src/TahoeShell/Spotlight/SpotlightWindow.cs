@@ -66,14 +66,15 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
     private readonly ContainerVisual _field, _fieldClip, _resultsClip, _results;
     private IconVisual _fieldIcon;
     private readonly TextVisual _query, _placeholder;
-    private readonly SpriteVisual _caret, _separator;
+    private readonly SpriteVisual _caret, _separator, _selection;
     private readonly Windows.System.DispatcherQueueTimer _blink;
 
     private readonly List<Item> _items = [];
     private readonly List<int> _selectable = [];
     private int _sel = -1;
     private float _scroll, _contentH;
-    private string _text = "";
+    private readonly TahoeShell.Core.Spotlight.QueryEditor _editor = new();
+    private string _text => _editor.Text;
     private SpotlightMode _mode;
     private bool _expanded, _closing, _shown;
     private int _hoverButton = -1;
@@ -119,7 +120,10 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _fieldClip.Clip = c.CreateInsetClip();
         _field.Children.InsertAtTop(_fieldClip);
         _placeholder = new TextVisual(host, Placeholder(_mode), QueryText, FontWeight.Regular, Faded(_style.Text, 90));
-        _query = new TextVisual(host, "", QueryText, FontWeight.Regular, _style.Text);
+        _query = new TextVisual(host, "", QueryText, FontWeight.Regular, _style.Text) { MeasureCarets = true };
+        _selection = c.CreateSpriteVisual();
+        _selection.Brush = c.CreateColorBrush(Faded(_style.Accent, 90).ToColor());
+        _fieldClip.Children.InsertAtTop(_selection);
         _fieldClip.Children.InsertAtTop(_placeholder.Visual);
         _fieldClip.Children.InsertAtTop(_query.Visual);
         _caret = c.CreateSpriteVisual();
@@ -414,6 +418,8 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         LayoutResults();
     }
 
+    private float _fieldShift;
+
     private void LayoutField(float width, float height, float iconX)
     {
         float s = Scale;
@@ -427,12 +433,24 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _query.Text = _text;
         _placeholder.Visual.IsVisible = _text.Length == 0;
         float ty = (height - _placeholder.SizeDip.Y) / 2;
-        float tw = _text.Length == 0 ? 0 : _query.SizeDip.X;
-        float shift = MathF.Max(0, tw + 4 - textW); // uzun metin: sonu görünsün
+        var xs = _query.CaretXs;
+        float X(int i) => _text.Length == 0 || i >= xs.Length ? 1 : xs[i];
+        float cx = X(_editor.Caret);
+        // Kaydırma: imleç görünür kalsın; metin kısalınca boşluk kalmasın.
+        _fieldShift = Math.Clamp(_fieldShift, MathF.Max(0, cx + 4 - textW), cx);
+        _fieldShift = MathF.Max(0, MathF.Min(_fieldShift, X(_text.Length) + 4 - textW));
+        float shift = _fieldShift;
         _query.Visual.Offset = new Vector3(MathF.Round(-shift * s), MathF.Round(ty * s), 0);
         _placeholder.Visual.Offset = new Vector3(0, MathF.Round(ty * s), 0);
         _caret.Size = new Vector2(MathF.Max(2, MathF.Round(2 * s)), MathF.Round(24 * s));
-        _caret.Offset = new Vector3(MathF.Round((tw - shift + 1) * s), MathF.Round((height - 24) / 2 * s), 0);
+        _caret.Offset = new Vector3(MathF.Round((cx - shift) * s), MathF.Round((height - 24) / 2 * s), 0);
+        _selection.IsVisible = _editor.HasSelection;
+        if (_editor.HasSelection)
+        {
+            float a = X(_editor.SelStart), b = X(_editor.SelEnd);
+            _selection.Offset = new Vector3(MathF.Round((a - shift) * s), MathF.Round((height - 24) / 2 * s), 0);
+            _selection.Size = new Vector2(MathF.Round((b - a) * s), MathF.Round(24 * s));
+        }
     }
 
     private void LayoutResults()
@@ -619,10 +637,21 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
 
     private void SetText(string text)
     {
-        _text = text;
-        _caret.IsVisible = true;
-        Rebuild();
+        _editor.SetText(text);
+        Edited();
     }
+
+    /// <summary>Metin ya da imleç değişti: imleç görünür olsun; metin değiştiyse sonuçlar yeniden kurulur.</summary>
+    private void Edited()
+    {
+        _caret.IsVisible = true;
+        _blink.Stop();
+        _blink.Start();
+        if (_editor.Text != _lastQuery) { _lastQuery = _editor.Text; Rebuild(); }
+        else Layout();
+    }
+
+    private string _lastQuery = "";
 
     private void SetMode(SpotlightMode mode)
     {
@@ -674,8 +703,8 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
             if (!content.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)) return;
             string t = await content.GetTextAsync();
             if (_closing) return;
-            t = t.Replace("\r", " ").Replace("\n", " ");
-            SetText(_text + t);
+            _editor.Insert(t);
+            Edited();
         }
         catch (Exception e) { Host.LogError(e); }
     }
@@ -683,6 +712,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
     [LibraryImport("user32.dll")] private static partial short GetKeyState(int vk);
     private static bool Ctrl => (GetKeyState(0x11) & 0x8000) != 0;
     private static bool Shift => (GetKeyState(0x10) & 0x8000) != 0;
+    private static bool Alt => (GetKeyState(0x12) & 0x8000) != 0;
 
     private const uint WM_CHAR = 0x0102;
 
@@ -712,6 +742,14 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
             case VIRTUAL_KEY.VK_V when Ctrl:
                 Paste();
                 return true;
+            case VIRTUAL_KEY.VK_A when Ctrl: _editor.SelectAll(); Edited(); return true;
+            case VIRTUAL_KEY.VK_C when Ctrl && _editor.HasSelection: CopyText(_editor.SelectedText); return true;
+            case VIRTUAL_KEY.VK_X when Ctrl && _editor.HasSelection: CopyText(_editor.SelectedText); _editor.Backspace(false); Edited(); return true;
+            case VIRTUAL_KEY.VK_LEFT: _editor.Move(-1, Ctrl, Shift); Edited(); return true;
+            case VIRTUAL_KEY.VK_RIGHT: _editor.Move(1, Ctrl, Shift); Edited(); return true;
+            case VIRTUAL_KEY.VK_HOME: _editor.Home(Shift); Edited(); return true;
+            case VIRTUAL_KEY.VK_END: _editor.End(Shift); Edited(); return true;
+            case VIRTUAL_KEY.VK_DELETE: _editor.Delete(Ctrl); Edited(); return true;
             case (VIRTUAL_KEY)'1' when Ctrl: SetMode(SpotlightMode.All); return true;
             case (VIRTUAL_KEY)'2' when Ctrl: SetMode(SpotlightMode.Apps); return true;
             case (VIRTUAL_KEY)'3' when Ctrl: SetMode(SpotlightMode.Files); return true;
@@ -721,20 +759,15 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
 
     private void OnChar(char ch)
     {
-        if (ch == '\b')
+        if (ch == '\b' || ch == (char)0x7F) // 0x7F: Ctrl+Backspace, sözcük sil
         {
-            if (_text.Length > 0) SetText(_text[..^1]);
+            _editor.Backspace(ch == (char)0x7F);
+            Edited();
             return;
         }
-        if (ch == (char)0x7F) // Ctrl+Backspace: son sözcüğü sil
-        {
-            string t = _text.TrimEnd();
-            int cut = t.LastIndexOf(' ');
-            SetText(cut < 0 ? "" : t[..(cut + 1)]);
-            return;
-        }
-        if (ch < ' ' || _text.Length >= 200) return;
-        SetText(_text + ch);
+        if (ch < ' ') return;
+        _editor.Insert(ch.ToString());
+        Edited();
     }
 
     // ---- Fare ----
@@ -803,7 +836,8 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
                 return 0;
 
             case WM_CHAR:
-                if (!Ctrl || (char)w.Value == (char)0x7F) OnChar((char)w.Value);
+                // AltGr = Ctrl+Alt: Türkçe klavyede @, €, { gibi karakterler bununla yazılır.
+                if (!Ctrl || Alt || (char)w.Value == (char)0x7F) OnChar((char)w.Value);
                 return 0;
 
             case PInvoke.WM_MOUSEMOVE:

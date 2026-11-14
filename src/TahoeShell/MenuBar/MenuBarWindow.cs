@@ -247,8 +247,12 @@ internal sealed class MenuBarWindow : SurfaceWindow
         if (!PInvoke.IsWindowVisible(root) || PInvoke.IsIconic(root)) return false;
         if (!PInvoke.GetWindowRect(root, out RECT r)) return false;
         return FullscreenRule.IsFullscreen(new Rect(r.left, r.top, r.right, r.bottom), Monitor.Bounds, shell,
-            isMaximized: PInvoke.IsZoomed(root));
+            isMaximized: PInvoke.IsZoomed(root),
+            isResizable: (GetWindowLongPtr(root, -16 /*GWL_STYLE*/) & 0x40000 /*WS_THICKFRAME*/) != 0);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern nint GetWindowLongPtr(HWND h, int index);
 
     private static unsafe bool IsDesktopClass(HWND hwnd)
     {

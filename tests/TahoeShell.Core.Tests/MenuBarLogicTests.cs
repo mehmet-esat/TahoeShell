@@ -115,5 +115,8 @@ public class MenuBarLogicTests
         Assert.True(FullscreenRule.IsFullscreen(new(-8, -8, 2568, 1448), mon, false)); // kenarlık taşması
         Assert.False(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, true));   // masaüstü
         Assert.False(FullscreenRule.IsFullscreen(new(0, 28, 2560, 1440), mon, false)); // büyütülmüş
+        // Monitörü kaplayan ama kenarlıklı (boyutlandırılabilir), büyütülmemiş uygulama penceresi tam ekran değil.
+        Assert.False(FullscreenRule.IsFullscreen(new(-8, 0, 2568, 1448), mon, false, isMaximized: false, isResizable: true));
+        Assert.True(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, false, isMaximized: false, isResizable: false));
     }
 }

@@ -139,14 +139,16 @@ public static class FullscreenRule
     /// (maximize) pencere yalnızca monitörle birebir aynı boyuttaysa sayılır: normal büyütülmüş pencere kenarlık
     /// kadar (≈8 px) taşar ve çubuk yer bırakınca monitörü kaplar; ama büyütülmüşken F11'e basılan pencere
     /// (Electron, tarayıcılar) büyütülmüş bayrağını korur ve tam olarak monitör boyutuna gelir.
+    /// Büyütülmemiş ama boyutlandırılabilir (kalın kenarlıklı) pencere sayılmaz: tam ekrandan çıkınca monitörü
+    /// kaplayan boyutta kalan uygulama penceresi çubuğu gizliyordu. Oyunlar ve F11 kenarlıksızdır.
     /// </summary>
-    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell, bool isMaximized = false)
+    public static bool IsFullscreen(Rect window, Rect monitor, bool isDesktopOrShell, bool isMaximized = false, bool isResizable = false)
     {
         if (isDesktopOrShell) return false;
         bool covers = window.Left <= monitor.Left && window.Top <= monitor.Top &&
                       window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
         if (!covers) return false;
-        if (!isMaximized) return true;
+        if (!isMaximized) return !isResizable;
         const int tol = 1;
         return Math.Abs(window.Left - monitor.Left) <= tol && Math.Abs(window.Top - monitor.Top) <= tol &&
                Math.Abs(window.Right - monitor.Right) <= tol && Math.Abs(window.Bottom - monitor.Bottom) <= tol;

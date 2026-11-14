@@ -34,6 +34,12 @@ internal sealed unsafe class TextVisual : IDisposable
     /// <summary>Metnin DIP cinsinden boyutu (yerleşim için).</summary>
     public Vector2 SizeDip { get; private set; }
 
+    /// <summary>true ise her çizimde <see cref="CaretXs"/> doldurulur (düzenlenebilir metin alanları için).</summary>
+    public bool MeasureCarets { get; set; }
+
+    /// <summary>İmleç konumu i'nin (0..Text.Length) metnin solundan uzaklığı, DIP.</summary>
+    public float[] CaretXs { get; private set; } = [0];
+
     public TextVisual(ShellHost host, string text, float sizeDip, FontWeight weight, Rgba color)
     {
         _host = host;
@@ -120,6 +126,19 @@ internal sealed unsafe class TextVisual : IDisposable
             int ph = Math.Max(1, (int)MathF.Ceiling(m.height) + 2);
             Visual.Size = new Vector2(pw, ph);
             SizeDip = new Vector2(pw, ph) / _scale;
+            if (MeasureCarets)
+            {
+                // Her imleç konumunun (0..uzunluk) x'i, DIP; çizim 1 px içeriden başladığı için +1.
+                var xs = new float[_text.Length + 1];
+                for (int i = 0; i <= _text.Length; i++)
+                {
+                    float x, y;
+                    DWRITE_HIT_TEST_METRICS hm;
+                    layout->HitTestTextPosition((uint)i, false, &x, &y, &hm);
+                    xs[i] = (x + 1) / _scale;
+                }
+                CaretXs = xs;
+            }
 
             if (_surface is null)
             {
