@@ -71,10 +71,20 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     {
         var self = _instance;
         if (self is null || idObject != 0 || hwnd != self._target) return;
-        // Taşınırken izlemeye çalışmak geride kalır: gizle, durunca yerleştir.
-        self._window?.Hide();
+        // Taşınırken pencereyi izle (gizlemek "kayboluyor" diye hata gibi görünüyordu); renk durunca yeniden okunur.
+        self.Guard(self.Follow);
         self._settle.Stop();
         self._settle.Start();
+    }
+
+    /// <summary>Yalnızca konum: sürükleme sırasında her hareket olayında (renk örneklemesi yok, ucuz).</summary>
+    private void Follow()
+    {
+        if (_window is null) return;
+        var area = AreaFor(_target, out _);
+        if (area is not { } a) { _window.Hide(); return; }
+        _window.Move(new RECT { left = a.Left, top = a.Top, right = a.Right, bottom = a.Bottom });
+        _window.Show();
     }
 
     private void Refresh()
@@ -108,7 +118,17 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
             new Rect(btn.left, btn.top, btn.right, btn.bottom), bar.Monitor.Scale, ExeName(h), hasCaption);
     }
 
-    private static string ExeName(HWND h)
+    private HWND _exeFor;
+    private string _exeName = "";
+
+    private string ExeName(HWND h)
+    {
+        if (h == _exeFor) return _exeName;
+        _exeFor = h;
+        return _exeName = ReadExeName(h);
+    }
+
+    private static string ReadExeName(HWND h)
     {
         uint pid;
         PInvoke.GetWindowThreadProcessId(h, &pid);
@@ -123,16 +143,35 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
         finally { CloseHandle(proc); }
     }
 
-    /// <summary>Başlık çubuğunun rengi: düğme alanının hemen solundan (örtünün dışı) bir piksel.</summary>
+    /// <summary>
+    /// Başlık çubuğunun rengi: Windows düğmelerinin kendi alanının köşelerinden (düğmenin boş zemini = başlık rengi).
+    /// Örtü pencere ekran yakalamasından hariç olduğu için (WDA_EXCLUDEFROMCAPTURE) altındaki görüntü okunur. Köşelerden
+    /// en çok tekrar eden renk alınır (biri simgeye denk gelirse).
+    /// </summary>
     private static uint SampleBackground(Rect a)
     {
-        nint dc = GetDC(0);
+        nint screen = GetDC(0);
+        nint mem = CreateCompatibleDC(screen);
+        nint bmp = CreateCompatibleBitmap(screen, 1, 1);
+        nint old = SelectObject(mem, bmp);
         try
         {
-            uint c = GetPixel(dc, a.Left - 2, a.Top + Math.Min(8, a.Height / 2));
-            return c == 0xFFFFFFFF ? 0x00202020 : c; // CLR_INVALID
+            int inset = Math.Max(2, a.Height / 8);
+            (int X, int Y)[] pts = [(a.Left + inset, a.Top + inset), (a.Right - inset, a.Top + inset), (a.Left + inset, a.Bottom - inset),
+                (a.Right - inset, a.Bottom - inset), ((a.Left + a.Right) / 2, a.Top + inset)];
+            var colors = new List<uint>();
+            foreach (var (x, y) in pts)
+                if (BitBlt(mem, 0, 0, 1, 1, screen, x, y, 0x00CC0020 /*SRCCOPY*/)) colors.Add(GetPixel(mem, 0, 0) & 0xFFFFFF);
+            if (colors.Count == 0) return 0x00202020;
+            return colors.GroupBy(c => c).OrderByDescending(g => g.Count()).First().Key;
         }
-        finally { ReleaseDC(0, dc); }
+        finally
+        {
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            ReleaseDC(0, screen);
+        }
     }
 
     private void OnPressed(int index)
@@ -156,6 +195,12 @@ internal sealed unsafe partial class TrafficLightController : IDisposable
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint h);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint h, nint dc);
     [LibraryImport("gdi32.dll")] private static partial uint GetPixel(nint dc, int x, int y);
+    [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleDC(nint dc);
+    [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleBitmap(nint dc, int w, int h);
+    [LibraryImport("gdi32.dll")] private static partial nint SelectObject(nint dc, nint obj);
+    [LibraryImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DeleteObject(nint obj);
+    [LibraryImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DeleteDC(nint dc);
+    [LibraryImport("gdi32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool BitBlt(nint dst, int x, int y, int w, int h, nint src, int sx, int sy, uint rop);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostMessageW(nint h, uint msg, nuint w, nint l);
 
     public void Dispose()
@@ -193,6 +238,16 @@ internal sealed unsafe partial class TrafficLightWindow : SurfaceWindow
         _shapes = c.CreateShapeVisual();
         _shapes.RelativeSizeAdjustment = Vector2.One;
         Root.Children.InsertAtTop(_shapes);
+        // Ekran yakalamasında görünmesin: renk örneklemesi örtünün altındaki başlık çubuğunu okuyabilsin.
+        SetWindowDisplayAffinity((nint)Handle.Value, 0x11 /*WDA_EXCLUDEFROMCAPTURE*/);
+    }
+
+    /// <summary>Sürüklerken: yalnızca konum; boyut değiştiyse daireler yeniden çizilir.</summary>
+    public void Move(RECT bounds)
+    {
+        bool resized = bounds.right - bounds.left != Bounds.right - Bounds.left || bounds.bottom - bounds.top != Bounds.bottom - Bounds.top;
+        SetBounds(bounds);
+        if (resized) Draw();
     }
 
     private float WidthDip => (Bounds.right - Bounds.left) / Scale;
@@ -300,4 +355,5 @@ internal sealed unsafe partial class TrafficLightWindow : SurfaceWindow
 
     [StructLayout(LayoutKind.Sequential)] private struct TRACKMOUSEEVENT { public uint cbSize, dwFlags; public HWND hwndTrack; public uint dwHoverTime; }
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool TrackMouseEvent(TRACKMOUSEEVENT* e);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetWindowDisplayAffinity(nint h, uint affinity);
 }
