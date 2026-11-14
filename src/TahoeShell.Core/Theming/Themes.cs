@@ -17,7 +17,6 @@ public static class Themes
         ShadowColor: new(15, 10, 90, 56),        // .22
         ShadowBlur: 30,
         ShadowOffsetY: 10,
-        BlurAmount: 18,
         Saturation: 1.7f,
         Brightness: 1.12f,
         FallbackFill: new(246, 246, 248, 235),
@@ -34,7 +33,6 @@ public static class Themes
         ShadowColor: new(0, 0, 0, 115),          // .45
         ShadowBlur: 30,
         ShadowOffsetY: 10,
-        BlurAmount: 18,
         Saturation: 1.5f,
         Brightness: 0.82f,
         FallbackFill: new(36, 36, 44, 235),

@@ -418,7 +418,23 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         LayoutResults();
     }
 
-    private float _fieldShift;
+    private float _fieldShift, _textLeftInField;
+
+    /// <summary>Arama kutusuna tıklandıysa imleci tıklanan harf aralığına koyar (Shift ile seçer).</summary>
+    private bool ClickInField(Vector2 p)
+    {
+        float originX = _expanded ? 0 : (PanelW - CollapsedWidth) / 2;
+        float fieldH = _expanded ? FieldH + 6 : FieldH;
+        float x = p.X - originX - _textLeftInField + _fieldShift;
+        if (p.Y < 0 || p.Y >= fieldH || x < -4) return false;
+        var xs = _query.CaretXs;
+        int best = 0;
+        for (int i = 1; i < xs.Length && i <= _text.Length; i++)
+            if (MathF.Abs(xs[i] - x) < MathF.Abs(xs[best] - x)) best = i;
+        _editor.MoveTo(_text.Length == 0 ? 0 : best, Shift);
+        Edited();
+        return true;
+    }
 
     private void LayoutField(float width, float height, float iconX)
     {
@@ -426,6 +442,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
         _fieldIcon.Scale = s;
         _fieldIcon.Visual.Offset = new Vector3(MathF.Round(iconX * s), MathF.Round((height - 20) / 2 * s), 0);
         float textX = iconX + 20 + 10, textW = width - textX - 18;
+        _textLeftInField = textX;
         _fieldClip.Offset = new Vector3(MathF.Round(textX * s), 0, 0);
         _fieldClip.Size = new Vector2(MathF.Round(textW * s), MathF.Round(height * s));
         _query.Scale = s;
@@ -856,6 +873,7 @@ internal sealed partial class SpotlightWindow : SurfaceWindow
                 if (!InsideGlass(p)) { Close(restoreFocus: true); return 0; }
                 int b = ButtonAt(p);
                 if (b >= 0) { SetMode(_modeButtons[b].Mode); return 0; }
+                if (ClickInField(p)) return 0;
                 int k = SelectableAt(p);
                 if (k >= 0) { _sel = k; RunSelected(Ctrl); }
                 return 0;
