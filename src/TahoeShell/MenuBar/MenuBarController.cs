@@ -76,7 +76,8 @@ internal sealed class MenuBarController : IDisposable
 
     private void Open(MenuBarWindow bar, string id, System.Drawing.Point anchor)
     {
-        var items = MenuCommands.For(id, _host, _bars.Foreground.AppDisplayName, _target, Confirm(bar, anchor));
+        var items = MenuCommands.For(id, _host, _bars.Foreground.AppDisplayName, _target, Confirm(bar, anchor),
+            next => MenuWindow.Show(_host, next, anchor, bar.Monitor, _target));
         if (items is null) return; // ağ, ses, denetim merkezi: PanelController; saat: 2. aşama
         Panels.PanelWindow.CloseAll(restoreFocus: false); // panel ile menü aynı anda açık olmaz
         _openBar?.SetHighlighted(null);

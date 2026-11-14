@@ -22,7 +22,10 @@ internal static unsafe class MenuCommands
     /// <summary>Onay isteyen komutlar için ikinci bir küçük menü açar (başlık + onay + vazgeç).</summary>
     public delegate void Confirm(string question, string confirmText, Action action);
 
-    public static IReadOnlyList<MenuItem> Logo(ShellHost host, Confirm confirm) =>
+    /// <summary>Menü kapandıktan sonra aynı yerde başka bir menü açar (alt menü yerine).</summary>
+    public delegate void ShowMenu(IReadOnlyList<MenuItem> items);
+
+    public static IReadOnlyList<MenuItem> Logo(ShellHost host, Confirm confirm, ShowMenu show) =>
     [
         new("Bu Bilgisayar Hakkında", () => Open("ms-settings:about")),
         new("Sistem Ayarları…", () => Open("ms-settings:")),
@@ -37,6 +40,7 @@ internal static unsafe class MenuCommands
             () => PInvoke.ExitWindowsEx(EXIT_WINDOWS_FLAGS.EWX_LOGOFF, 0))),
         MenuItem.Separator,
         new("Oturum açınca başlat", () => AutoStart.Set(!AutoStart.IsEnabled()), IsChecked: AutoStart.IsEnabled()),
+        new("Etkin Köşeler…", () => show(HotCornerMenu(host, show))),
         new("TahoeShell'den Çık", host.Exit),
     ];
 
@@ -97,9 +101,38 @@ internal static unsafe class MenuCommands
     ];
 
     /// <summary>Menü başlığı kimliğinden içerik.</summary>
-    public static IReadOnlyList<MenuItem>? For(string id, ShellHost host, string appName, HWND target, Confirm confirm) => id switch
+    /// <summary>Etkin köşeler: her köşe bir satır (sağda şu anki eylemi); tıklanınca eylem listesi açılır.</summary>
+    private static IReadOnlyList<MenuItem> HotCornerMenu(ShellHost host, ShowMenu show)
     {
-        "logo" => Logo(host, confirm),
+        var items = new List<MenuItem> { new("Etkin Köşeler", IsHeader: true), MenuItem.Separator };
+        foreach (var corner in TahoeShell.Core.Config.HotCorners.All)
+        {
+            var current = TahoeShell.Core.Config.HotCorners.Get(host.Config, corner);
+            items.Add(new(TahoeShell.Core.Config.HotCorners.Label(corner), () => show(ActionMenu(host, corner)),
+                Shortcut: TahoeShell.Core.Config.HotCorners.Label(current)));
+        }
+        return items;
+    }
+
+    private static IReadOnlyList<MenuItem> ActionMenu(ShellHost host, TahoeShell.Core.Config.HotCorner corner)
+    {
+        var current = TahoeShell.Core.Config.HotCorners.Get(host.Config, corner);
+        var items = new List<MenuItem> { new(TahoeShell.Core.Config.HotCorners.Label(corner), IsHeader: true), MenuItem.Separator };
+        foreach (var a in TahoeShell.Core.Config.HotCorners.Actions)
+        {
+            items.Add(new(TahoeShell.Core.Config.HotCorners.Label(a), () =>
+            {
+                TahoeShell.Core.Config.HotCorners.Set(host.Config, corner, a);
+                try { host.ConfigStore.Save(host.Config); }
+                catch (Exception e) { host.LogError(e); }
+            }, IsChecked: a == current));
+        }
+        return items;
+    }
+
+    public static IReadOnlyList<MenuItem>? For(string id, ShellHost host, string appName, HWND target, Confirm confirm, ShowMenu show) => id switch
+    {
+        "logo" => Logo(host, confirm, show),
         "app" => App(appName, target),
         "Dosya" => File(target),
         "Düzen" => Edit(target),

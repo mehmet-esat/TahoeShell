@@ -76,6 +76,7 @@ internal static class Program
             using var banners = new Hud.BannerController(host, menuBars, services.Notifications, DataDir);
             switcher.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
+            using var hotCorners = new MenuBar.HotCornerController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
         }

@@ -18,6 +18,9 @@ public sealed class ShellConfig
 
     public bool AutoHideDock { get; set; }
 
+    /// <summary>Etkin köşeler: köşe adı → eylem adı (<see cref="HotCorners"/>). Olmayan köşe kapalıdır.</summary>
+    public Dictionary<string, string> HotCorners { get; set; } = TahoeShell.Core.Config.HotCorners.Defaults();
+
     public string? LogoImagePath { get; set; }
 
     /// <summary>Spotlight: uygulama başına açılma sayısı (sık açılan öne çıkar, "Öneriler").</summary>
