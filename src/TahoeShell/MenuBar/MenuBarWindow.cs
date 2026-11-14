@@ -216,28 +216,29 @@ internal sealed class MenuBarWindow : SurfaceWindow
     /// Ön plan penceresine değil monitörün ortasındaki üst pencereye bakılır: tam ekran oyun açıkken odak
     /// diğer monitöre geçse de çubuk oyunun üstüne çıkmaz.
     /// </summary>
-    private unsafe void UpdateFullscreen()
+    private void UpdateFullscreen()
     {
-        bool? covered = CenterWindowIsFullscreen();
+        // Olaylar her durumu yakalamıyor: öne gelmeden açılan tam ekran pencere (başlatıcıdan açılan oyun, odak
+        // öbür monitördeyken) ya da arkada kapanan video hiçbir olay üretmiyordu; çubuk oyunun üstünde ya da
+        // gizli kalıyordu. Bu yüzden saniyede bir de bakılır (ucuz: monitör başına bir WindowFromPoint).
+        if (_fullscreenRecheck is null)
+        {
+            _fullscreenRecheck = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _fullscreenRecheck.Interval = TimeSpan.FromSeconds(1);
+            _fullscreenRecheck.Tick += (_, _) => { try { UpdateFullscreen(); } catch (Exception e) { Host.LogError(e); } };
+            _fullscreenRecheck.Start();
+        }
+
+        bool? covered = FullscreenProbe.AtCenter(Monitor.Bounds);
         if (covered is not { } fullscreen || fullscreen == _fullscreenHidden) return;
         _fullscreenHidden = fullscreen;
         if (fullscreen)
         {
             Hide();
             _appBar.Release();
-            // Gizliyken: tam ekran pencere öne gelmeden (ör. öbür monitördeki video) kapanınca hiçbir olay gelmiyordu,
-            // çubuk ve dock F11'e basana kadar gizli kalıyordu. Saniyede bir yeniden bak (ucuz: WindowFromPoint).
-            if (_fullscreenRecheck is null)
-            {
-                _fullscreenRecheck = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-                _fullscreenRecheck.Interval = TimeSpan.FromSeconds(1);
-                _fullscreenRecheck.Tick += (_, _) => { try { UpdateFullscreen(); } catch (Exception e) { Host.LogError(e); } };
-            }
-            _fullscreenRecheck.Start();
         }
         else
         {
-            _fullscreenRecheck?.Stop();
             SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
             Show();
             ScheduleFit();
@@ -254,38 +255,6 @@ internal sealed class MenuBarWindow : SurfaceWindow
         nint mon = Monitor.Handle;
         fit.Tick += (_, _) => { try { WorkArea.FitArrangedWindows(mon); } catch (Exception e) { Host.LogError(e); } };
         fit.Start();
-    }
-
-    /// <summary>true/false; null: karar verilemez (ortada kendi pencerelerimizden biri var), durum korunur.</summary>
-    private unsafe bool? CenterWindowIsFullscreen()
-    {
-        var b = Monitor.Bounds;
-        HWND hit = PInvoke.WindowFromPoint(new System.Drawing.Point((b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2));
-        if (hit.IsNull) return false;
-        HWND root = PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT);
-        if (root.IsNull) return false;
-
-        uint pid, shellPid;
-        PInvoke.GetWindowThreadProcessId(root, &pid);
-        if (pid == (uint)Environment.ProcessId) return null;
-        // Masaüstü, Görev Görünümü, Başlat: Explorer'ın kendi yüzeyleri tam ekran sayılmaz.
-        PInvoke.GetWindowThreadProcessId(PInvoke.GetShellWindow(), &shellPid);
-        bool shell = pid == shellPid || IsDesktopClass(root);
-
-        if (!PInvoke.IsWindowVisible(root) || PInvoke.IsIconic(root)) return false;
-        if (!PInvoke.GetWindowRect(root, out RECT r)) return false;
-        return FullscreenRule.IsFullscreen(new Rect(r.left, r.top, r.right, r.bottom), Monitor.Bounds, shell,
-            isMaximized: PInvoke.IsZoomed(root));
-        // Not: kenarlıklı pencereyi tam ekran saymama denemesi (isResizable) oyunlarda menü çubuğunu oyunun üstüne
-        // çıkardı (LoL); geri alındı. Monitörü kaplayan büyütülmemiş pencere yine tam ekran sayılır.
-    }
-
-    private static unsafe bool IsDesktopClass(HWND hwnd)
-    {
-        Span<char> buf = stackalloc char[32];
-        int n = PInvoke.GetClassName(hwnd, buf);
-        var name = buf[..Math.Max(n, 0)];
-        return name.SequenceEqual("Progman") || name.SequenceEqual("WorkerW");
     }
 
     /// <summary>Tam ekran nedeniyle gizli mi.</summary>

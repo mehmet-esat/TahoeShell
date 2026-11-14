@@ -121,4 +121,23 @@ public class MenuBarLogicTests
         Assert.False(FullscreenRule.IsFullscreen(new(-8, 0, 2568, 1448), mon, false, isMaximized: false, isResizable: true));
         Assert.True(FullscreenRule.IsFullscreen(new(0, 0, 2560, 1440), mon, false, isMaximized: false, isResizable: false));
     }
+
+    [Fact]
+    public void Fullscreen_decision_by_window_kind()
+    {
+        var mon = new Rect(0, 0, 2560, 1440);
+        var full = new Rect(0, 0, 2560, 1440);
+        // Kendi pencerelerimiz (Spotlight, Mission Control): karar yok, durum korunur.
+        Assert.Null(FullscreenRule.Decide(WindowKind.Own, full, mon, false, visible: true, minimized: false));
+        // Masaüstü (WorkerW/Progman, duvar kağıdı programları) monitörü kaplasa da tam ekran değil.
+        Assert.False(FullscreenRule.Decide(WindowKind.Desktop, full, mon, false, visible: true, minimized: false));
+        // Explorer'ın ekranı kaplayan katmanı (Windows Alt+Tab, Görev Görünümü) oyunun üstüne gelince çubuk açılmasın.
+        Assert.Null(FullscreenRule.Decide(WindowKind.Shell, full, mon, false, visible: true, minimized: false));
+        // Ama büyütülmüş Gezgin penceresi tam ekran değildir: çubuk geri gelmeli.
+        Assert.False(FullscreenRule.Decide(WindowKind.Shell, new(-8, -8, 2568, 1448), mon, true, visible: true, minimized: false));
+        Assert.True(FullscreenRule.Decide(WindowKind.App, full, mon, false, visible: true, minimized: false));
+        Assert.False(FullscreenRule.Decide(WindowKind.App, full, mon, false, visible: false, minimized: false));
+        Assert.False(FullscreenRule.Decide(WindowKind.App, full, mon, false, visible: true, minimized: true));
+        Assert.False(FullscreenRule.Decide(WindowKind.App, new(-8, -8, 2568, 1448), mon, true, visible: true, minimized: false));
+    }
 }

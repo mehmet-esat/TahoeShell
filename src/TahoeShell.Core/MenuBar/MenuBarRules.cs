@@ -147,8 +147,35 @@ public static class AppName
     }
 }
 
+/// <summary>Monitörün ortasında bulunan üst pencerenin türü (tam ekran kararı için).</summary>
+public enum WindowKind
+{
+    /// <summary>Sıradan uygulama penceresi.</summary>
+    App,
+    /// <summary>TahoeShell'in kendi penceresi (Spotlight, Mission Control...).</summary>
+    Own,
+    /// <summary>Masaüstü (Progman/WorkerW; duvar kağıdı programları da altında).</summary>
+    Desktop,
+    /// <summary>Explorer sürecinin masaüstü dışındaki pencereleri (Gezgin, Windows Alt+Tab, Görev Görünümü).</summary>
+    Shell,
+}
+
 public static class FullscreenRule
 {
+    /// <summary>
+    /// true/false; null: karar verilemez, önceki durum korunur. Kendi pencerelerimiz ve Explorer'ın ekranı kaplayan
+    /// katmanları (Windows Alt+Tab, Görev Görünümü) null'dır: tam ekran oyunun üstüne geçici olarak gelirler,
+    /// "tam ekran yok" sayılırsa çubuk ve dock oyunun üstünde açılıyordu.
+    /// </summary>
+    public static bool? Decide(WindowKind kind, Rect window, Rect monitor, bool isMaximized, bool visible, bool minimized)
+    {
+        if (kind == WindowKind.Own) return null;
+        if (kind == WindowKind.Desktop || !visible || minimized) return false;
+        bool full = IsFullscreen(window, monitor, false, isMaximized);
+        if (kind == WindowKind.Shell) return full ? null : false;
+        return full;
+    }
+
     /// <summary>
     /// Pencere monitörü tamamen kaplıyorsa (kenarlık taşması dahil) ve masaüstü/kabuk değilse. Büyütülmüş
     /// (maximize) pencere yalnızca monitörle birebir aynı boyuttaysa sayılır: normal büyütülmüş pencere kenarlık

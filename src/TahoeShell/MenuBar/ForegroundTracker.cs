@@ -35,7 +35,7 @@ internal sealed unsafe class ForegroundTracker : IDisposable
 
     /// <summary>
     /// Ön plan penceresinin konumu/boyutu değişti (tam ekrana girip çıkma, başka monitöre taşıma).
-    /// 150 ms birleştirilir.
+    /// En geç 150 ms içinde, olaylar birleştirilerek.
     /// </summary>
     public event Action? Moved;
 
@@ -70,9 +70,11 @@ internal sealed unsafe class ForegroundTracker : IDisposable
                 // Ağır iş (süreç adı, AUMID) geri çağrının içinde değil, kuyrukta: yeniden girme olmasın.
                 self._queue.TryEnqueue(() => self.Guard(() => self.Update(hwnd)));
             }
-            else if (hwnd == self.Foreground)
+            else if (hwnd == self.Foreground && !self._moveDebounce.IsRunning)
             {
-                self._moveDebounce.Stop();
+                // Her olayda yeniden başlatılmaz: konum olayını aralıksız gönderen pencerelerde (Electron)
+                // zamanlayıcı hiç dolmuyor, tam ekrana giriş/çıkış fark edilmiyordu. İlk olaydan 150 ms sonra
+                // bakılır; sonraki olaylar yeni bir bakış başlatır.
                 self._moveDebounce.Start();
             }
         }

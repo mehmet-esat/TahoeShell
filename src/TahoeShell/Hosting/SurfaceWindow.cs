@@ -21,8 +21,11 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
     public HWND Handle { get; }
     public ContainerVisual Root { get; }
 
-    /// <summary>DPI ölçeği (1 = %100).</summary>
+    /// <summary>DPI ölçeği (1 = %100), <see cref="Zoom"/> ile çarpılmış.</summary>
     public float Scale { get; private set; }
+
+    /// <summary>Bu pencerenin içeriğini DPI'dan bağımsız büyütür (ör. denetim merkezi ×1,2). Sabit dönmeli.</summary>
+    protected virtual float Zoom => 1f;
 
     private readonly bool _activatable;
 
@@ -44,7 +47,7 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
         int on = 1;
         PInvoke.DwmSetWindowAttribute(Handle, DWMWINDOWATTRIBUTE.DWMWA_USE_HOSTBACKDROPBRUSH, &on, sizeof(int));
 
-        Scale = PInvoke.GetDpiForWindow(Handle) / 96f;
+        Scale = PInvoke.GetDpiForWindow(Handle) / 96f * Zoom;
         _target = ComInterop.CreateDesktopWindowTarget(host.Compositor, (nint)Handle.Value, isTopmost: true);
         Root = host.Compositor.CreateContainerVisual();
         Root.RelativeSizeAdjustment = Vector2.One;
@@ -75,7 +78,7 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
 
             case PInvoke.WM_DPICHANGED:
                 handled = true;
-                Scale = (ushort)(w.Value & 0xFFFF) / 96f;
+                Scale = (ushort)(w.Value & 0xFFFF) / 96f * Zoom;
                 SetBounds(*(RECT*)l.Value);
                 OnDpiChanged(Scale);
                 return 0;

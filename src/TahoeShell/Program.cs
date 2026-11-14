@@ -31,6 +31,9 @@ internal static class Program
                 "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, _ => 1,
             });
 
+        // Mağaza uygulamasının (Claude) içinden açıldıysa ayarlar paketin gizli kopyasına yazılırdı: dışarıda yeniden aç.
+        if (Startup.PackageEscape.RelaunchIfRedirected(DataDir)) return 0;
+
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
         if (!isFirst) return 0;

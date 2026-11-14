@@ -20,6 +20,9 @@ internal sealed class ControlCenterWindow : PanelWindow
     private readonly SystemServices _services;
     private readonly CcState _state = new();
 
+    /// <summary>Kullanıcı isteği (2026-11-14): denetim merkezi %10 büyük; tüm ölçüler, yazılar ve tıklama alanları birlikte.</summary>
+    protected override float Zoom => 1.10f;
+
     public ControlCenterWindow(ShellHost host, PanelPlacement place, SystemServices services)
         : base(host, place, glassBackground: false, PanelMetrics.CcWidth)
     {

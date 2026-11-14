@@ -28,8 +28,6 @@ internal static unsafe partial class KeyboardHook
     [StructLayout(LayoutKind.Sequential)]
     private struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public nint extra; }
 
-    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int l, t, r, b; }
-    [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public uint size; public RECT monitor, work; public uint flags; }
     [StructLayout(LayoutKind.Sequential)] private struct MSG { public nint hwnd; public uint msg; public nint w, l; public uint time; public int x, y; }
 
     [LibraryImport("user32.dll")] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged[Stdcall]<int, nint, nint, nint> proc, nint mod, uint thread);
@@ -37,11 +35,6 @@ internal static unsafe partial class KeyboardHook
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint hook);
     [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, INPUT* inputs, int size);
-    [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
-    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowRect(nint h, RECT* r);
-    [LibraryImport("user32.dll")] private static partial nint MonitorFromWindow(nint h, uint flags);
-    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetMonitorInfo(nint mon, MONITORINFO* mi);
-    [LibraryImport("user32.dll")] private static partial nint GetShellWindow();
     [LibraryImport("user32.dll")] private static partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostThreadMessageW(uint thread, uint msg, nint w, nint l);
     [LibraryImport("kernel32.dll")] private static partial nint GetModuleHandleW(nint name);
@@ -165,15 +158,9 @@ internal static unsafe partial class KeyboardHook
         return true;
     }
 
-    /// <summary>Ön plandaki pencere monitörünü tamamen kaplıyor mu (oyun, video)? Masaüstü sayılmaz.</summary>
-    private static bool ForegroundIsFullscreen()
-    {
-        nint fg = GetForegroundWindow();
-        if (fg == 0 || fg == GetShellWindow()) return false;
-        RECT r;
-        if (!GetWindowRect(fg, &r)) return false;
-        var mi = new MONITORINFO { size = (uint)sizeof(MONITORINFO) };
-        if (!GetMonitorInfo(MonitorFromWindow(fg, 2), &mi)) return false;
-        return r.l <= mi.monitor.l && r.t <= mi.monitor.t && r.r >= mi.monitor.r && r.b >= mi.monitor.b;
-    }
+    /// <summary>
+    /// Ön plandaki pencere monitörünü tam ekran kaplıyor mu (oyun, video)? Menü çubuğuyla aynı kural: masaüstü
+    /// (WorkerW dahil) ve çubuk gizliyken monitörü kaplayan büyütülmüş pencere sayılmaz.
+    /// </summary>
+    private static bool ForegroundIsFullscreen() => TahoeShell.MenuBar.FullscreenProbe.ForegroundIsFullscreen();
 }
