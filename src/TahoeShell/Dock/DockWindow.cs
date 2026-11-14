@@ -537,7 +537,7 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         var it = _items[_pressIndex];
         if (!_dragging)
         {
-            if (Vector2.Distance(p, _pressPt) < DragThreshold || it.Entry.Kind != DockKind.App) return;
+            if (Vector2.Distance(p, _pressPt) < DragThreshold || it.Entry.Kind != DockKind.App || it.Entry.Id == DockIconNames.AppsId) return;
             _dragging = true;
             HideLabel();
         }
@@ -562,6 +562,8 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             _dragging = false;
             if (_dragRemove) DraggedOut?.Invoke(entry.Id);
             else if (entry.Pinned) Reordered?.Invoke(entry.Id, PinnedInsertIndex(p.X, entry.Id));
+            else if (PinnedInsertIndex(p.X, entry.Id) is int at && at < _items.Count(i => i.Entry.Pinned))
+                Reordered?.Invoke(entry.Id, at); // çalışan uygulama sabitlenmişlerin arasına bırakıldı: sabitle (macOS gibi)
             _dragRemove = false;
             Recolor();
             Layout();

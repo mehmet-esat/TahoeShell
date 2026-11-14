@@ -108,9 +108,12 @@ public static class DockItems
     {
         var list = pinned.ToList();
         int i = list.FindIndex(p => IdFor(p) == IdFor(id));
-        if (i < 0) return list;
-        var item = list[i];
-        list.RemoveAt(i);
+        string item = id; // listede yoksa (çalışan, sabitlenmemiş uygulama sürüklendi): sabitlenir
+        if (i >= 0)
+        {
+            item = list[i];
+            list.RemoveAt(i);
+        }
         list.Insert(Math.Clamp(newIndex, 0, list.Count), item);
         return list;
     }

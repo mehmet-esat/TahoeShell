@@ -68,6 +68,7 @@ public class DockTests
         Assert.Equal(["b.exe", "c.exe", "a.exe"], DockItems.Move(p, "a.exe", 2));
         Assert.Equal(["c.exe", "a.exe", "b.exe"], DockItems.Move(p, "c.exe", 0));
         Assert.Equal(["a.exe", "b.exe", "c.exe"], DockItems.Move(p, "c.exe", 9)); // sona sıkıştırılır
+        Assert.Equal(["a.exe", "d.exe", "b.exe", "c.exe"], DockItems.Move(p, "d.exe", 1)); // sabitlenmemiş: araya sabitlenir
     }
 
     [Fact]

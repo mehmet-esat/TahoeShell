@@ -86,8 +86,8 @@ internal sealed unsafe partial class DockController : IDisposable
         var w = new DockWindow(_host, monitor, cfg.Magnification, cfg.AutoHideDock);
         w.Clicked += e => Guard(() => OnClicked(e));
         w.ContextRequested += (e, p) => Guard(() => OnContext(e, p));
-        // Dock sırası: 0 = ilk sabit uygulama, 1 = Uygulamalar, sonra diğerleri → sabit listeye çevir.
-        w.Reordered += (id, i) => Guard(() => SavePinned(DockItems.Move(_host.Config.PinnedApps, id, i > 1 ? i - 1 : i)));
+        // Sıra yalnızca sabitlenmişler arasında sayılır (Uygulamalar öğesi sabit listede değil, sayılmaz).
+        w.Reordered += (id, i) => Guard(() => SavePinned(DockItems.Move(_host.Config.PinnedApps, id, i)));
         w.DraggedOut += id => Guard(() => SavePinned(DockItems.Unpin(_host.Config.PinnedApps, id)));
         _window = w;
         Rebuild();
