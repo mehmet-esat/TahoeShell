@@ -147,6 +147,7 @@ public static class DockIconNames
         void Add(string stem) { names.Add(stem + ".png"); names.Add(stem + ".ico"); }
         if (id == AppsId) return ["apps.png", "launchpad.png", "apps.svg"];
         if (id == DownloadsId) return ["downloads.png", "folder-downloads.png", "downloads.svg"];
+        if (id.Equals("codex.exe", StringComparison.OrdinalIgnoreCase)) return ["codex.png", "codex.ico", "codex.svg"];
         if (DockItems.IsUri(id))
         {
             Add(id.TrimEnd(':').Replace(':', '-'));
@@ -158,6 +159,19 @@ public static class DockIconNames
 
     /// <summary>URI için Windows ikonunun alınacağı exe (yoksa null).</summary>
     public static string? UriIconSource(string id) => UriSources.GetValueOrDefault(id.ToLowerInvariant());
+}
+
+/// <summary>Dock pencerelerinden zorla sonlandırılacak ayrı uygulama süreçlerini seçer.</summary>
+public static class DockProcessIds
+{
+    public static IReadOnlyList<uint> UniqueValid(IEnumerable<uint> processIds)
+    {
+        var unique = new List<uint>();
+        var seen = new HashSet<uint>();
+        foreach (uint id in processIds)
+            if (id != 0 && seen.Add(id)) unique.Add(id);
+        return unique;
+    }
 }
 
 public static class AppWindowRule

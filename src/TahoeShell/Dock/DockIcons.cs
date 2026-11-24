@@ -83,6 +83,19 @@ internal sealed unsafe partial class DockIcons : IDisposable
     /// </summary>
     private void WriteBuiltInIcons()
     {
+        string codex = Path.Combine(Folder, "codex.svg");
+        if (!File.Exists(codex))
+            File.WriteAllText(codex, """
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                  <defs>
+                    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#303740"/><stop offset="1" stop-color="#111419"/></linearGradient>
+                  </defs>
+                  <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#bg)"/>
+                  <rect x="6.5" y="6.5" width="87" height="87" rx="20.5" fill="none" stroke="#ffffff" stroke-opacity="0.14"/>
+                  <path d="m27 35 17 15-17 15" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M52 66h19" stroke="#67e8b5" stroke-width="7" stroke-linecap="round"/>
+                </svg>
+                """);
         string downloads = Path.Combine(Folder, "downloads.svg");
         if (!File.Exists(downloads))
             File.WriteAllText(downloads, """

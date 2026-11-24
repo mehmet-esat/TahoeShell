@@ -32,6 +32,7 @@ internal sealed unsafe partial class DockController : IDisposable
     [LibraryImport("user32.dll")] private static partial nint MonitorFromPoint(POINT p, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint h, int cmd);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostMessageW(nint h, uint msg, nint w, nint l);
+    [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint h, out uint pid);
 
     private readonly ShellHost _host;
     private readonly MenuBarManager _bars;
@@ -338,9 +339,22 @@ internal sealed unsafe partial class DockController : IDisposable
             {
                 items.Add(MenuItem.Separator);
                 items.Add(new MenuItem("Çıkış", () => { foreach (var h in g.Windows) PostMessageW(h, 0x0010 /*WM_CLOSE*/, 0, 0); }));
+                items.Add(new MenuItem("Görevi Sonlandır", () => EndTask(g)));
             }
         }
         MenuWindow.Show(_host, items, anchor, _window.Monitor, PInvoke.GetForegroundWindow(), above: true);
+    }
+
+    private void EndTask(WindowTracker.AppGroup group)
+    {
+        var ids = new uint[group.Windows.Count];
+        for (int i = 0; i < group.Windows.Count; i++) GetWindowThreadProcessId(group.Windows[i], out ids[i]);
+        foreach (uint id in DockProcessIds.UniqueValid(ids))
+        {
+            try { using var process = System.Diagnostics.Process.GetProcessById(checked((int)id)); process.Kill(); }
+            catch (ArgumentException) { } // pencere tarandıktan sonra süreç kapanmış olabilir
+            catch (Exception e) { _host.LogError(e); }
+        }
     }
 
     // ---- Yoklama: monitör geçişi, otomatik gizle, çöp kutusu ----

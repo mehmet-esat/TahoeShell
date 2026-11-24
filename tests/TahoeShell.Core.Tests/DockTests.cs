@@ -75,9 +75,16 @@ public class DockTests
     public void Icon_name_candidates()
     {
         Assert.Equal(["chrome.png", "chrome.ico"], DockIconNames.Candidates("chrome.exe"));
+        Assert.Equal(["codex.png", "codex.ico", "codex.svg"], DockIconNames.Candidates("codex.exe"));
         Assert.Equal(["ms-settings.png", "ms-settings.ico", "systemsettings.png", "systemsettings.ico"], DockIconNames.Candidates("ms-settings:"));
         Assert.EndsWith(@"ImmersiveControlPanel\SystemSettings.exe", DockIconNames.UriIconSource("ms-settings:"));
         Assert.Null(DockIconNames.UriIconSource("chrome.exe"));
+    }
+
+    [Fact]
+    public void Task_termination_uses_each_valid_process_once()
+    {
+        Assert.Equal([4u, 8u], DockProcessIds.UniqueValid([4u, 0u, 4u, 8u, 0u]));
     }
 
     [Theory]
