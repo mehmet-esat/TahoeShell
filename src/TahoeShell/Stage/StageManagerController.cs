@@ -102,6 +102,7 @@ internal sealed unsafe class StageManagerController : IDisposable
     /// <summary>Her monitörde Z sırasında en üstteki uygulama sahnede kalır, diğerleri (en son kullanılan önce) şeride.</summary>
     private void Distribute()
     {
+        if (!_enabled || _disposed) return; // tam ekran yüzünden ertelenmişken kapatıldıysa
         if (FullscreenProbe.ForegroundIsFullscreen()) { _host.After(TimeSpan.FromSeconds(2), () => Guard(Distribute)); return; }
         var owner = Owners();
         foreach (var m in _bars.Monitors.Monitors)
