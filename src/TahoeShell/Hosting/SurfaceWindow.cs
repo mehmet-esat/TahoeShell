@@ -27,16 +27,19 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
     /// <summary>Bu pencerenin içeriğini DPI'dan bağımsız büyütür (ör. denetim merkezi ×1,2). Sabit dönmeli.</summary>
     protected virtual float Zoom => 1f;
 
-    private readonly bool _activatable;
+    private readonly bool _activatable, _topmost;
 
     /// <param name="activatable">
     /// true: pencere odak alabilir (klavyeyle gezilen açılır menüler). Varsayılan: odak çalmaz.
     /// </param>
-    protected SurfaceWindow(ShellHost host, RECT boundsPx, bool activatable = false)
+    /// <param name="topmost">false: sıradan pencerelerin arasında durur (Sahne Yöneticisi şeridi masaüstünün üstünde).</param>
+    protected SurfaceWindow(ShellHost host, RECT boundsPx, bool activatable = false, bool topmost = true)
     {
         Host = host;
         _activatable = activatable;
-        var ex = WINDOW_EX_STYLE.WS_EX_NOREDIRECTIONBITMAP | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | WINDOW_EX_STYLE.WS_EX_TOPMOST;
+        _topmost = topmost;
+        var ex = WINDOW_EX_STYLE.WS_EX_NOREDIRECTIONBITMAP | WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
+        if (topmost) ex |= WINDOW_EX_STYLE.WS_EX_TOPMOST;
         if (!activatable) ex |= WINDOW_EX_STYLE.WS_EX_NOACTIVATE;
         Bounds = boundsPx;
         Handle = WindowRouter.Create("TahoeShell.Surface", ex,
@@ -62,7 +65,7 @@ internal abstract unsafe class SurfaceWindow : IWindowTarget, IDisposable
     {
         Bounds = px;
         PInvoke.SetWindowPos(Handle, HWND.HWND_TOPMOST, px.left, px.top, px.right - px.left, px.bottom - px.top,
-            SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+            _topmost ? SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE : SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER);
     }
 
     /// <summary>Pencerenin ekran koordinatlarında son ayarlanan sınırları (piksel).</summary>
