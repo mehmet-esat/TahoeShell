@@ -20,10 +20,11 @@ istiyor; projede öncelik görünüm, sonra RAM.
   giden pencere yerinden şeritteki yuvasına küçülür, gelen yuvasından eski yerine büyür.
 - Dock, Spotlight, Windows Alt+Tab, görev değiştirme ya da yeni açılan uygulama — öne gelen her uygulama aynı şekilde
   sahneye gelir (ön plan değişimine göre).
-- Şerit hep görünür, yalnızca tam ekran uygulamada (oyun, tam ekran video) gizlenir (kullanıcı kararı 2026-12-16,
-  ilk sürümdeki "öndeki pencere örter, sol kenarda öne çıkar" davranışının yerine). Şerit doluyken ekranın solunda
-  kendi genişliği kadar yer ayırır (AppBar, sol kenar, 238 DIP) ve en üstte durur: büyütülen pencereler şeridin
-  sağında biter. Sahne yöneticisi kapanınca ya da şerit boşalınca yer bırakılır.
+- Şerit macOS'taki gibi yer ayırmaz, ekran daralmaz (kullanıcı 2026-12-16; bir ara solda 238 DIP yer ayıran sürüm
+  denendi, "ekranı küçültmemesi lazım" dedi). Şerit en üstte durur. Sahnedeki bir pencere küçük resimlere değmiyorsa
+  açıktır; değiyorsa (ör. büyütülmüş pencere) sola kayarak gizlenir. Fare ekranın sol kenarında 150 ms bekleyince
+  pencerenin üstünde açılır, fare şeritten ayrıldıktan 300 ms sonra yine gizlenir. Tam ekran uygulamada (oyun, tam
+  ekran video) kapalıdır, sol kenar da açmaz.
 - Kapatınca bütün pencereler eski yerlerine döner. Kabuk temiz kapanınca da.
 - Kabuk çökerse bekçi süreç pencereleri eski yerlerine geri koyar (konumlar dosyada).
 
@@ -81,7 +82,7 @@ istiyor; projede öncelik görünüm, sonra RAM.
 - `TahoeShell.Core/Stage/StageGeometry.cs`: ekran dışı konum seçimi ve şerit yuva yerleşimi (saf, testli).
 - `TahoeShell.Core/Stage/StageRecord.cs`: stage.json kayıtları (yaz, oku, sil; testli).
 - `TahoeShell/Stage/StageManagerController.cs`: aç/kapa, ön plan izleme, pencere taşıma, kayıt.
-- `TahoeShell/Stage/StageStripWindow.cs`: monitör başına şerit (solda yer ayıran, en üstteki, odak almayan pencere).
+- `TahoeShell/Stage/StageStripWindow.cs`: monitör başına şerit (en üstteki, odak almayan, kayarak açılıp kapanan pencere).
 - `TahoeShell/Stage/StageTransition.cs`: geçiş animasyonu için kısa ömürlü, tıklama geçiren tam ekran katman.
 - `SurfaceWindow`: en üstte olmayan pencere seçeneği.
 - Denetim merkezi dairesi, `ShellConfig.StageManager`, komut `--stage` (14), bekçi geri yüklemesi.
@@ -101,4 +102,4 @@ istiyor; projede öncelik görünüm, sonra RAM.
 - Yuvalar yer değiştirirken şerit animasyonsuz yeniden dizilir (yalnızca sahne↔şerit geçişi animasyonlu).
 
 ## Builder'a bırakılanlar
-- Animasyon eğrisi, birleştirme süreleri, sol kenar algılama gecikmesi (yaklaşık 300 ms) ekranda ayarlanır.
+- Animasyon eğrisi, birleştirme süreleri, sol kenar algılama gecikmesi (150 ms) ve kapanma gecikmesi (300 ms) ekranda ayarlanır.

@@ -32,7 +32,8 @@ internal sealed unsafe class StageManagerController : IDisposable
     private readonly StageRecordStore _store;
     private List<MovedWindow> _moved = [];
     private readonly Dictionary<nint, StageStripWindow> _strips = [];
-    private readonly Windows.System.DispatcherQueueTimer _settle, _poll;
+    private readonly Windows.System.DispatcherQueueTimer _settle, _poll, _watch;
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private StageTransition? _transition;
     /// <summary>Ekran dışından kendiliğinden geri gelen pencereler: kaç kez yeniden saklandı.</summary>
     private readonly Dictionary<nint, int> _escapes = [];
@@ -68,7 +69,9 @@ internal sealed unsafe class StageManagerController : IDisposable
         _poll = q.CreateTimer();
         _poll.Interval = TimeSpan.FromSeconds(1);
         _poll.Tick += (_, _) => Guard(EverySecond);
-        MenuBarWindow.FullscreenStateChanged += OnFullscreenChanged;
+        _watch = q.CreateTimer();
+        _watch.Interval = TimeSpan.FromMilliseconds(50);
+        _watch.Tick += (_, _) => Guard(Watch);
         host.CommandReceived += OnCommand;
         bars.Foreground.Changed += OnForegroundChanged;
         dock.Tracker.Changed += OnAppsChanged;
@@ -105,6 +108,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         FsTrace.Write("sahne yöneticisi açık");
         Distribute();
         _poll.Start();
+        _watch.Start();
     }
 
     private void Disable()
@@ -112,6 +116,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         if (!_enabled) return;
         _enabled = false;
         _poll.Stop();
+        _watch.Stop();
         _settle.Stop();
         _transition?.Finish();
         RestoreEverything();
@@ -327,8 +332,8 @@ internal sealed unsafe class StageManagerController : IDisposable
         WindowMover.RestoreToStage(x);
         _moved = StageRecordStore.Without(_moved, x.Hwnd);
         _escapes.Remove((nint)x.Hwnd);
-        // Şerit yer ayırınca çalışma alanı daralır; ekran dışındaki büyütülmüş pencere eski boyutunda kalıyor (ölçüldü):
-        // sahneye dönünce yeni çalışma alanına sığdırılır.
+        // Pencere ekran dışındayken çalışma alanı değiştiyse (dock başka monitöre geçti, önceki sürümde şerit yer
+        // ayırıyordu) büyütülmüş pencere eski boyutunda kalıyor (ölçüldü): sahneye dönünce çalışma alanına sığdırılır.
         nint h = (nint)x.Hwnd;
         if (WindowMover.Exists(h) && WindowMover.IsMaximized(h) && (m ?? MonitorOf(h)) is { } mon)
         {
@@ -399,8 +404,7 @@ internal sealed unsafe class StageManagerController : IDisposable
                 strip = new StageStripWindow(_host, m, _dock.Icons, id => Guard(() => OnStripClicked(mi, id)));
                 _strips[m.Handle] = strip;
             }
-            bool fullscreen = _bars.Bars.FirstOrDefault(b => b.Monitor.Handle == m.Handle)?.IsFullscreenHidden == true;
-            strip.SetApps(apps, WorkArea(m), fullscreen);
+            strip.SetApps(apps, WorkArea(m));
             if (hide is { } hd && hd.Monitor == m.Handle) strip.SetHidden(hd.App);
         }
     }
@@ -458,17 +462,52 @@ internal sealed unsafe class StageManagerController : IDisposable
 
     // ---- Denetim ----
 
-    private void OnFullscreenChanged() => Guard(() =>
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(POINT* p);
+
+    /// <summary>
+    /// macOS'taki gibi: şerit, sahnedeki bir pencere küçük resimlerine değmiyorsa açık; değiyorsa sola kayıp gizlenir,
+    /// fare sol kenarda bekleyince pencerenin üstünde açılır, fare şeritten ayrılınca yine gizlenir. Tam ekranda kapalı.
+    /// </summary>
+    private void Watch()
     {
-        if (_enabled && _transition is null) RefreshStrips(); // tam ekranda şerit gizlenir ve yerini bırakır
-    });
+        if (_strips.Count == 0 || _transition is not null) return; // geçişte şerit olduğu gibi kalır
+        POINT pt;
+        bool havePoint = GetCursorPos(&pt);
+        long now = _clock.ElapsedMilliseconds;
+        foreach (var strip in _strips.Values)
+        {
+            var m = strip.Monitor;
+            bool fullscreen = _bars.Bars.FirstOrDefault(b => b.Monitor.Handle == m.Handle)?.IsFullscreenHidden == true;
+            if (!strip.HasApps || fullscreen) { strip.Reveal.Reset(); strip.SetVisible(false); continue; }
+            if (!Covered(strip)) { strip.Reveal.Reset(); strip.SetVisible(true); continue; }
+            var r = strip.RestBounds;
+            bool inBand = havePoint && pt.Y >= r.top && pt.Y < r.bottom;
+            bool atEdge = inBand && pt.X >= m.Bounds.Left && pt.X <= m.Bounds.Left + 1;
+            bool over = inBand && strip.IsVisible && pt.X >= r.left && pt.X < r.right;
+            strip.SetVisible(strip.Reveal.Update(now, atEdge, over));
+        }
+    }
+
+    /// <summary>Sahnedeki (ekranda, küçültülmemiş) bir uygulama penceresinin görünen çerçevesi küçük resimlere değiyor mu.</summary>
+    private bool Covered(StageStripWindow strip)
+    {
+        if (strip.ContentScreenRect is not { } c) return false;
+        foreach (var g in _dock.Tracker.Groups)
+            foreach (var h in g.Windows)
+            {
+                if (IsHidden(h) || !PInvoke.IsWindowVisible((HWND)h) || WindowTracker.IsIconic(h) || !WindowMover.TryGetRect(h, out var r)) continue;
+                var f = WindowFrame.Shrink(ToRect(r), WindowFrame.InsetsOf(h));
+                if (f.left < c.right && f.right > c.left && f.top < c.bottom && f.bottom > c.top) return true;
+            }
+        return false;
+    }
 
     private void EverySecond()
     {
-        foreach (var s in _strips.Values) s.EnsureReserved();
         if (_transition is not null) return;
         CheckHidden();
-        // Çalışma alanı sonradan değişebilir (dock tam ekrandan sonra geç yer alır): şerit yüksekliği güncellensin.
+        // Çalışma alanı sonradan değişebilir (dock tam ekrandan sonra geç yer alır): şerit boyu güncellensin.
         // Değişmeyen yuvalar yeniden kurulmaz.
         RefreshStrips();
     }
@@ -518,9 +557,9 @@ internal sealed unsafe class StageManagerController : IDisposable
         _bars.Foreground.Changed -= OnForegroundChanged;
         _dock.Tracker.Changed -= OnAppsChanged;
         _bars.Monitors.Changed -= OnMonitorsChanged;
-        MenuBarWindow.FullscreenStateChanged -= OnFullscreenChanged;
         if (!_minimizeHook.IsNull) PInvoke.UnhookWinEvent(_minimizeHook);
         _poll.Stop();
+        _watch.Stop();
         _settle.Stop();
         _minimizeSettle.Stop();
         _transition?.Finish();

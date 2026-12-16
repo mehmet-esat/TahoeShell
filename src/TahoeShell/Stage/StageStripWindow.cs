@@ -20,18 +20,17 @@ internal sealed record StripApp(string Id, string ExePath, IReadOnlyList<nint> W
 /// <summary>
 /// Sahne Yöneticisi şeridi (monitör başına): ekranın solunda menü çubuğu ile dock arasında, dikeyde ortalı yuvalar.
 /// Her uygulama en üstteki penceresinin canlı DWM küçük resmi (arkasında 2. ve 3. penceresi soluk kart olarak), altında
-/// gölge, sol alt köşesinde dock ikonu. Şerit doluyken solda kendi genişliği kadar yer ayırır (AppBar, sol kenar) ve
-/// en üstte durur: büyütülen pencereler şeridin sağında biter, şerit yalnızca tam ekran uygulamada gizlenir
-/// (kullanıcının isteği 2026-12-16; önceden masaüstünün hemen üstündeydi, öndeki pencere şeridi örtüyordu). Odak
-/// almaz; tıklanan yuva <c>clicked</c>'e gider.
+/// gölge, sol alt köşesinde dock ikonu. macOS'taki gibi yer ayırmaz (ekran daralmaz; kullanıcı 2026-12-16): en üstte
+/// durur, bir pencere üstüne gelince sola kayıp gizlenir, sol kenarda açılır (bunlara denetleyici karar verir,
+/// <see cref="SetVisible"/>). Odak almaz; tıklanan yuva <c>clicked</c>'e gider.
 /// </summary>
 internal sealed unsafe class StageStripWindow : SurfaceWindow
 {
     private const float IconDip = 34, IconOut = 10, CardShift = 6, CardScale = 0.92f, ShadowInset = 2;
     private const byte CardOpacity = 179; // %70
-    private const uint AppBarCallback = PInvoke.WM_USER + 9;
+    private const double SlideMs = 220;
 
-    /// <summary>Ayrılan genişlik (DIP): sol boşluk, yuva, arka kartların kayması, sağ boşluk.</summary>
+    /// <summary>Şerit genişliği (DIP): sol boşluk, yuva, arka kartların kayması, sağ boşluk.</summary>
     public const float WidthDip = StageGeometry.Left * 2 + StageGeometry.SlotW + CardShift * 2;
 
     private sealed class Slot
@@ -48,12 +47,16 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
     private readonly Action<string> _clicked;
     private readonly Windows.UI.Composition.Desktop.DesktopWindowTarget _backTarget;
     private readonly ContainerVisual _back;
-    private readonly AppBar _appBar;
     private readonly List<Slot> _slots = [];
     private IReadOnlyList<StripApp> _apps = [];
     private CoreRect _work;
-    private int _reservedWidth;
-    private bool _disposed;
+    /// <summary>Yerindeki sınırlar (kayarken pencere solundadır).</summary>
+    private RECT _rest;
+    private bool _target, _shown, _disposed;
+    /// <summary>0: dışarıda (solda), 1: yerinde.</summary>
+    private double _pos, _from;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private readonly Windows.System.DispatcherQueueTimer _slide;
 
     public StageStripWindow(ShellHost host, MonitorInfo monitor, DockIcons icons, Action<string> clicked)
         : base(host, new RECT { left = monitor.Bounds.Left, top = monitor.Bounds.Top, right = monitor.Bounds.Left + 1, bottom = monitor.Bounds.Top + 1 },
@@ -67,54 +70,118 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
         _back = host.Compositor.CreateContainerVisual();
         _back.RelativeSizeAdjustment = Vector2.One;
         _backTarget.Root = _back;
-        _appBar = new AppBar(Handle, AppBarCallback);
+        _slide = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _slide.Interval = TimeSpan.FromMilliseconds(4);
+        _slide.Tick += (_, _) => SlideStep();
     }
 
     public MonitorInfo Monitor => _monitor;
 
+    /// <summary>Sol kenarda açılma durumu (denetleyici günceller).</summary>
+    public StripReveal Reveal { get; } = new();
+
+    public bool HasApps => _slots.Count > 0;
+
+    /// <summary>Şerit ekranda mı (açılıyor ya da açık).</summary>
+    public bool IsVisible => _target;
+
+    /// <summary>Yerindeyken kapladığı alan (ekran pikseli).</summary>
+    public RECT RestBounds => _rest;
+
+    /// <summary>Küçük resimlerin bulunduğu bant (ekran pikseli): bir pencere buna değerse şerit örtülmüş sayılır.</summary>
+    public RECT? ContentScreenRect
+    {
+        get
+        {
+            if (_slots.Count == 0) return null;
+            float pad = (CardShift * 2 + IconOut) * Scale;
+            float top = _slots.Min(x => x.Area.Y) - pad, bottom = _slots.Max(x => x.Area.Y + x.Area.H) + pad;
+            return new RECT { left = _rest.left, right = _rest.right, top = _rest.top + (int)MathF.Floor(top), bottom = _rest.top + (int)MathF.Ceiling(bottom) };
+        }
+    }
+
     /// <summary>
     /// Şeridi kurar: değişmeyen yuvalar olduğu gibi kalır (küçük resmi yeniden kaydetmek bir an boş gösteriyordu).
-    /// Uygulama yoksa ya da monitörde tam ekran uygulama varsa gizlenir ve ayırdığı yeri bırakır.
+    /// Uygulama yoksa hemen gizlenir. Görünürlüğe <see cref="SetVisible"/> karar verir.
     /// </summary>
     /// <param name="workArea">Monitörün çalışma alanı (ekran pikseli); yalnızca üst ve alt kenarı kullanılır.</param>
-    public void SetApps(IReadOnlyList<StripApp> apps, CoreRect workArea, bool fullscreen)
+    public void SetApps(IReadOnlyList<StripApp> apps, CoreRect workArea)
     {
         if (_disposed) return;
         _apps = apps.Take(StageModel.MaxStrip).ToList();
         _work = workArea;
-        if (_apps.Count == 0 || fullscreen)
+        if (_apps.Count == 0)
         {
             Clear();
+            _slide.Stop();
+            _target = _shown = false;
+            _pos = 0;
             Hide();
-            _appBar.Release();
-            _reservedWidth = 0;
+            Reveal.Reset();
             return;
         }
         int width = (int)MathF.Round(WidthDip * Scale);
         var m = _monitor.Bounds;
-        var bounds = new RECT { left = m.Left, top = workArea.Top, right = m.Left + width, bottom = workArea.Bottom };
-        var cur = Bounds;
-        if (bounds.left != cur.left || bounds.top != cur.top || bounds.right != cur.right || bounds.bottom != cur.bottom) SetBounds(bounds);
-        // Önce görün, sonra yer ayır: gizli pencerenin ayırdığı yeri Explorer uygulamayabiliyor (dock'ta ölçüldü).
-        Show();
-        if (!_appBar.IsRegistered || _reservedWidth != width)
-        {
-            _appBar.Reserve(m, width, Core.MenuBar.AppBarEdge.Left);
-            _reservedWidth = width;
-        }
+        var rest = new RECT { left = m.Left, top = workArea.Top, right = m.Left + width, bottom = workArea.Bottom };
+        bool moved = rest.left != _rest.left || rest.top != _rest.top || rest.right != _rest.right || rest.bottom != _rest.bottom;
+        _rest = rest;
+        if (moved) Place();
         Layout();
     }
 
-    /// <summary>Ayrılan yer çalışma alanına yansımadıysa yeniden kaydolur (bkz. AppBar.EnsureApplied).</summary>
-    public void EnsureReserved()
+    /// <summary>Şeridi kaydırarak açar ya da kapatır (solunda başka monitör varsa kaymadan).</summary>
+    public void SetVisible(bool visible)
     {
-        if (!_disposed && _appBar.IsRegistered) _appBar.EnsureApplied();
+        if (_disposed || visible == _target || (visible && _slots.Count == 0)) return;
+        _target = visible;
+        _from = _pos;
+        if (!CanSlide()) { _pos = visible ? 1 : 0; Finish(); return; }
+        if (visible && !_shown) { Place(); Show(); _shown = true; }
+        _clock.Restart();
+        _slide.Start();
+    }
+
+    private void SlideStep()
+    {
+        if (_disposed) { _slide.Stop(); return; }
+        double to = _target ? 1 : 0;
+        double dur = SlideMs * Math.Max(0.3, Math.Abs(to - _from));
+        double t = Math.Min(1, _clock.Elapsed.TotalMilliseconds / dur);
+        double e = 1 - Math.Pow(1 - t, 3); // yavaşlayarak durur
+        _pos = _from + (to - _from) * e;
+        if (t < 1) { Place(); return; }
+        _pos = to;
+        Finish();
+    }
+
+    private void Finish()
+    {
+        _slide.Stop();
+        Place();
+        if (_target && !_shown) { Show(); _shown = true; }
+        if (!_target && _shown) { Hide(); _shown = false; }
+    }
+
+    /// <summary>Pencereyi kaymanın şimdiki yerine koyar.</summary>
+    private void Place()
+    {
+        int width = _rest.right - _rest.left, dx = -(int)Math.Round((1 - _pos) * width);
+        var b = new RECT { left = _rest.left + dx, top = _rest.top, right = _rest.right + dx, bottom = _rest.bottom };
+        var cur = Bounds;
+        if (b.left != cur.left || b.top != cur.top || b.right != cur.right || b.bottom != cur.bottom) SetBounds(b);
+    }
+
+    /// <summary>Kayarken şeridin solu başka bir monitöre taşmasın.</summary>
+    private bool CanSlide()
+    {
+        var off = new RECT { left = _rest.left - (_rest.right - _rest.left), top = _rest.top, right = _rest.left, bottom = _rest.bottom };
+        return MonitorFromRect(&off, 0 /*MONITOR_DEFAULTTONULL*/) == 0;
     }
 
     private void Layout()
     {
         float s = Scale;
-        var area = new Box(0, 0, Bounds.right - Bounds.left, Bounds.bottom - Bounds.top);
+        var area = new Box(0, 0, _rest.right - _rest.left, _rest.bottom - _rest.top);
         var boxes = StageGeometry.Slots(area, _apps.Count, s);
         var next = new List<Slot>(_apps.Count);
         for (int i = 0; i < _apps.Count; i++)
@@ -227,21 +294,14 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
         var slot = _slots.FirstOrDefault(x => x.App.Id == appId);
         if (slot is null) return null;
         var b = slot.Front;
-        int l = Bounds.left + (int)MathF.Round(b.X), t = Bounds.top + (int)MathF.Round(b.Y);
+        int l = _rest.left + (int)MathF.Round(b.X), t = _rest.top + (int)MathF.Round(b.Y);
         return new RECT { left = l, top = t, right = l + (int)MathF.Round(b.W), bottom = t + (int)MathF.Round(b.H) };
     }
 
     protected override nint WndProc(uint msg, WPARAM w, LPARAM l, out bool handled)
     {
         handled = false;
-        if (_disposed) return 0;
-        if (msg == AppBarCallback)
-        {
-            handled = true;
-            _appBar.HandleCallback(w, l);
-            return 0;
-        }
-        if (msg != PInvoke.WM_LBUTTONUP) return 0;
+        if (_disposed || msg != PInvoke.WM_LBUTTONUP) return 0;
         handled = true;
         int x = (short)(l.Value & 0xFFFF), y = (short)((l.Value >> 16) & 0xFFFF);
         var hit = _slots.FirstOrDefault(sl => x >= sl.Area.X && x < sl.Area.X + sl.Area.W && y >= sl.Area.Y && y < sl.Area.Y + sl.Area.H);
@@ -256,7 +316,7 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
     protected override void OnDpiChanged(float scale)
     {
         Clear();
-        SetApps(_apps, _work, fullscreen: false);
+        SetApps(_apps, _work);
     }
 
     private void Clear()
@@ -274,8 +334,8 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
     {
         if (_disposed) return;
         _disposed = true;
+        _slide.Stop();
         Clear();
-        _appBar.Dispose();
         _backTarget.Dispose();
         base.Dispose();
     }
@@ -295,4 +355,5 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
     [DllImport("dwmapi.dll")] private static extern int DwmUnregisterThumbnail(nint thumb);
     [DllImport("dwmapi.dll")] private static extern int DwmUpdateThumbnailProperties(nint thumb, DWM_THUMBNAIL_PROPERTIES* props);
     [DllImport("dwmapi.dll")] private static extern int DwmQueryThumbnailSourceSize(nint thumb, out SIZE size);
+    [DllImport("user32.dll")] private static extern nint MonitorFromRect(RECT* rect, uint flags);
 }
