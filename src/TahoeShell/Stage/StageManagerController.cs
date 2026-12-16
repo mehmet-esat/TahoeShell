@@ -41,6 +41,11 @@ internal sealed unsafe class StageManagerController : IDisposable
     private readonly HWINEVENTHOOK _minimizeHook;
     private readonly Windows.System.DispatcherQueueTimer _minimizeSettle;
     private readonly HashSet<nint> _minimizing = [];
+    /// <summary>
+    /// Küçültmeden sonra Windows'un öne getirdiği ekran dışındaki pencere: sahneye getirilmez (2026-12-16: şeritteki
+    /// Claude ile Chrome sırayla birbirini geri açıyordu). Ön plan başka pencereye geçince silinir.
+    /// </summary>
+    private nint _skipForeground;
     private const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
 
     public StageManagerController(ShellHost host, MenuBarManager bars, DockController dock)
@@ -149,6 +154,7 @@ internal sealed unsafe class StageManagerController : IDisposable
 
     private void OnForegroundChanged()
     {
+        if (_skipForeground != 0 && (nint)_bars.Foreground.Foreground.Value != _skipForeground) _skipForeground = 0;
         if (_enabled && _transition is null) _settle.Start();
     }
 
@@ -158,6 +164,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         foreach (var s in _strips.Values) if (s != _raised) s.PlaceAboveDesktop();
         if (FullscreenProbe.ForegroundIsFullscreen()) return;
         nint h = (nint)_bars.Foreground.Foreground.Value;
+        if (h == _skipForeground && IsHidden(h)) return;
         if (!Owners().TryGetValue(h, out var g)) return; // geçici, sahipli ya da kabuğun penceresi; masaüstü
         var m = MonitorOf(h);
         if (m is null) return;
@@ -231,7 +238,16 @@ internal sealed unsafe class StageManagerController : IDisposable
         var pending = _minimizing.ToList();
         _minimizing.Clear();
         foreach (var h in pending) OnMinimized(h);
-        if (_enabled) _settle.Start();
+        if (!_enabled) return;
+        // Görünmeyen pencereye klavye gitmesin: masaüstü öne gelir (olmazsa pencere yine de sahneye getirilmez).
+        nint fg = (nint)_bars.Foreground.Foreground.Value;
+        if (IsHidden(fg))
+        {
+            _skipForeground = fg;
+            var desktop = PInvoke.FindWindow("Progman", null);
+            if (!desktop.IsNull) Foreground.TryActivate(desktop);
+        }
+        _settle.Start();
     }
 
     /// <summary>
@@ -428,7 +444,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         }
         var strip = _strips.Values.FirstOrDefault(s =>
             p.X <= s.Monitor.Bounds.Left + 1 && p.X >= s.Monitor.Bounds.Left &&
-            p.Y >= s.Bounds.top && p.Y < s.Bounds.bottom);
+            p.Y >= s.Monitor.Bounds.Top && p.Y < s.Monitor.Bounds.Bottom); // Mac'teki gibi bütün sol kenar
         if (strip is null) { _edgeSince = -1; return; }
         long now = Environment.TickCount64;
         if (_edgeSince < 0) { _edgeSince = now; return; }
