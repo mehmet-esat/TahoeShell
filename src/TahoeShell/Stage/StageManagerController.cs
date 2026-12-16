@@ -323,7 +323,12 @@ internal sealed unsafe class StageManagerController : IDisposable
                 if (_model.StageApp(m.Handle) is { } stage && WindowsOf(stage, m).Count == 0) _model.Remove(m.Handle, stage);
             }
             if (_moved.Count != before) SaveRecords();
-            if (_transition is null) RefreshStrips();
+            if (_transition is null)
+            {
+                RefreshStrips();
+                // Yeni açılan pencere listeye ön plan olayından sonra girer (150 ms birleştirme): yeniden değerlendir.
+                _settle.Start();
+            }
         });
     }
 
