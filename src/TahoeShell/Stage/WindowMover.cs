@@ -115,4 +115,12 @@ internal static partial class WindowMover
     }
 
     public static bool Exists(nint h) => IsWindow(h);
+
+    public static bool IsMaximized(nint h) => IsZoomed(h);
+
+    /// <summary>Yeri ve boyutu birlikte (Z sırası ve odak değişmez).</summary>
+    public static bool SetRect(nint h, int x, int y, int w, int hgt) =>
+        SetWindowPos(h, 0, x, y, w, hgt, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsZoomed(nint h);
 }

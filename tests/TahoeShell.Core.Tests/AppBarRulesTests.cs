@@ -15,6 +15,23 @@ public class AppBarRulesTests
         Assert.True(AppBarRules.IsApplied(Mon, new Rect(0, 28, 2560, 1368), 72, bottom: true));
 
     [Fact]
+    public void Stage_strip_applied_when_work_area_starts_right_of_it() =>
+        Assert.True(AppBarRules.IsApplied(Mon, new Rect(238, 28, 2560, 1368), 238, AppBarEdge.Left));
+
+    [Fact]
+    public void Stage_strip_not_applied_when_work_area_starts_at_monitor_edge() =>
+        Assert.False(AppBarRules.IsApplied(Mon, new Rect(0, 28, 2560, 1368), 238, AppBarEdge.Left));
+
+    [Fact]
+    public void Edge_overload_matches_top_and_bottom_rules()
+    {
+        var work = new Rect(0, 28, 2560, 1368);
+        Assert.True(AppBarRules.IsApplied(Mon, work, 28, AppBarEdge.Top));
+        Assert.True(AppBarRules.IsApplied(Mon, work, 72, AppBarEdge.Bottom));
+        Assert.False(AppBarRules.IsApplied(Mon, work, 80, AppBarEdge.Bottom));
+    }
+
+    [Fact]
     public void Stuck_after_fullscreen_is_not_applied()
     {
         // Oyundan Alt+Tab sonrası görülen durum: çubuk ve dock kayıtlı ama çalışma alanı tüm monitör.

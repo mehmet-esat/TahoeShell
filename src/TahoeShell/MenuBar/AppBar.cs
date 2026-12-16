@@ -16,8 +16,9 @@ internal sealed unsafe class AppBar : IDisposable
     private readonly HWND _window;
     private bool _registered;
     private Rect _monitor;
-    private int _height;
-    private bool _bottom;
+    private int _height; // kenara dik ölçü (sol şeritte genişlik)
+    private AppBarEdge _edge;
+    private bool _bottom => _edge == AppBarEdge.Bottom;
 
     public uint CallbackMessage { get; }
 
@@ -37,9 +38,14 @@ internal sealed unsafe class AppBar : IDisposable
     public RECT Reserve(Rect monitor, int heightPx) => Reserve(monitor, heightPx, bottom: false);
 
     /// <param name="bottom">true: alt kenar (dock).</param>
-    public RECT Reserve(Rect monitor, int heightPx, bool bottom)
+    public RECT Reserve(Rect monitor, int heightPx, bool bottom) =>
+        Reserve(monitor, heightPx, bottom ? AppBarEdge.Bottom : AppBarEdge.Top);
+
+    /// <param name="sizePx">Kenara dik ölçü: üst/alt çubukta yükseklik, sol şeritte genişlik.</param>
+    public RECT Reserve(Rect monitor, int sizePx, AppBarEdge edge)
     {
-        _bottom = bottom;
+        int heightPx = sizePx;
+        _edge = edge;
         _monitor = monitor;
         _height = heightPx;
         var data = NewData();
@@ -57,14 +63,24 @@ internal sealed unsafe class AppBar : IDisposable
         }
 
         data.rc = Query();
-        data.uEdge = bottom ? PInvoke.ABE_BOTTOM : PInvoke.ABE_TOP;
-        nuint setResult = Send(PInvoke.ABM_SETPOS, ref data);
+        data.uEdge = EdgeCode;
+        nuint setResult;
+        _inSetPos = true;
+        try { setResult = Send(PInvoke.ABM_SETPOS, ref data); }
+        finally { _inSetPos = false; }
         _placed = data.rc;
         Hosting.FsTrace.Write($"{Name} ayır {data.rc.left},{data.rc.top},{data.rc.right},{data.rc.bottom} [yanıt {setResult}]");
         return data.rc;
     }
 
     private RECT _placed;
+
+    /// <summary>
+    /// ABM_SETPOS sürerken Explorer gönderene de hemen ABN_POSCHANGED yolluyor; yer henüz kaydedilmediği için yeni yer
+    /// "değişmiş" görünüp iç içe yeniden ayırma başlıyordu (2026-12-16: sahne şeridi tam ekrandan çıkınca 15 tur,
+    /// görev çubuğu her turda yanıp söndü).
+    /// </summary>
+    private bool _inSetPos;
 
     /// <summary>
     /// SHAppBarMessage doğrudan Explorer'a: ilk bulduğu Shell_TrayWnd'ye gönderiyor, o da çoğu zaman bizim tepsi
@@ -82,14 +98,21 @@ internal sealed unsafe class AppBar : IDisposable
     private RECT Query()
     {
         var data = NewData();
-        data.uEdge = _bottom ? PInvoke.ABE_BOTTOM : PInvoke.ABE_TOP;
-        data.rc = _bottom
-            ? new RECT { left = _monitor.Left, top = _monitor.Bottom - _height, right = _monitor.Right, bottom = _monitor.Bottom }
-            : new RECT { left = _monitor.Left, top = _monitor.Top, right = _monitor.Right, bottom = _monitor.Top + _height };
+        data.uEdge = EdgeCode;
+        data.rc = _edge switch
+        {
+            AppBarEdge.Bottom => new RECT { left = _monitor.Left, top = _monitor.Bottom - _height, right = _monitor.Right, bottom = _monitor.Bottom },
+            AppBarEdge.Left => new RECT { left = _monitor.Left, top = _monitor.Top, right = _monitor.Left + _height, bottom = _monitor.Bottom },
+            _ => new RECT { left = _monitor.Left, top = _monitor.Top, right = _monitor.Right, bottom = _monitor.Top + _height },
+        };
         Send(PInvoke.ABM_QUERYPOS, ref data);
-        // Kabuk kenarı başka bir AppBar yüzünden kaydırabilir; yüksekliği koru.
-        if (_bottom) data.rc.top = data.rc.bottom - _height;
-        else data.rc.bottom = data.rc.top + _height;
+        // Kabuk kenarı başka bir AppBar yüzünden kaydırabilir; ölçüyü koru.
+        switch (_edge)
+        {
+            case AppBarEdge.Bottom: data.rc.top = data.rc.bottom - _height; break;
+            case AppBarEdge.Left: data.rc.right = data.rc.left + _height; break;
+            default: data.rc.bottom = data.rc.top + _height; break;
+        }
         return data.rc;
     }
 
@@ -106,7 +129,9 @@ internal sealed unsafe class AppBar : IDisposable
 
     public bool IsRegistered => _registered;
 
-    private string Name => $"{(_bottom ? "dock" : "çubuk")}@{_monitor.Left},{_monitor.Top}";
+    private string Name => $"{_edge switch { AppBarEdge.Bottom => "dock", AppBarEdge.Left => "şerit", _ => "çubuk" }}@{_monitor.Left},{_monitor.Top}";
+
+    private uint EdgeCode => _edge switch { AppBarEdge.Bottom => PInvoke.ABE_BOTTOM, AppBarEdge.Left => 0u /*ABE_LEFT*/, _ => PInvoke.ABE_TOP };
 
     private readonly ReservationRepair _repair = new();
 
@@ -123,7 +148,7 @@ internal sealed unsafe class AppBar : IDisposable
     public void EnsureApplied()
     {
         if (!_registered || !TryWorkArea(_window, out var monitor, out var work)) return;
-        switch (_repair.Observe(AppBarRules.IsApplied(monitor, work, _height, _bottom), Environment.TickCount64))
+        switch (_repair.Observe(AppBarRules.IsApplied(monitor, work, _height, _edge), Environment.TickCount64))
         {
             case RepairStep.FirstMiss:
                 Hosting.FsTrace.Write($"{Name} yansımadı (iş {work.Left},{work.Top},{work.Right},{work.Bottom})");
@@ -136,7 +161,7 @@ internal sealed unsafe class AppBar : IDisposable
                 var data = NewData();
                 Send(PInvoke.ABM_REMOVE, ref data); // Release() sayacı sıfırlardı
                 _registered = false;
-                PositionChanged?.Invoke(Reserve(_monitor, _height, _bottom));
+                PositionChanged?.Invoke(Reserve(_monitor, _height, _edge));
                 break;
         }
     }
@@ -155,6 +180,9 @@ internal sealed unsafe class AppBar : IDisposable
     {
         switch ((uint)w.Value)
         {
+            case PInvoke.ABN_POSCHANGED when _registered && _inSetPos:
+                Hosting.FsTrace.Write($"{Name} ABN_POSCHANGED (kendi isteği sürerken, atlandı)");
+                break;
             case PInvoke.ABN_POSCHANGED when _registered:
                 // Her ABM_SETPOS kabuğun tüm çubuklara (gönderen dahil) yeniden ABN_POSCHANGED göndermesine ve kendi
                 // görev çubuğunu bir an göstermesine yol açıyor: yer değişmediyse yeniden ayırmak menü çubukları ve dock
@@ -165,7 +193,7 @@ internal sealed unsafe class AppBar : IDisposable
                             proposed.right == _placed.right && proposed.bottom == _placed.bottom;
                 Hosting.FsTrace.Write($"{Name} ABN_POSCHANGED{(same ? " (yer aynı, atlandı)" : "")}");
                 if (same) break;
-                PositionChanged?.Invoke(Reserve(_monitor, _height, _bottom));
+                PositionChanged?.Invoke(Reserve(_monitor, _height, _edge));
                 break;
             case PInvoke.ABN_FULLSCREENAPP:
                 Hosting.FsTrace.Write($"{Name} ABN_FULLSCREENAPP {l.Value}");

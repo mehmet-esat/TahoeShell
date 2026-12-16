@@ -23,7 +23,6 @@ namespace TahoeShell.Stage;
 internal sealed unsafe class StageManagerController : IDisposable
 {
     public const int Command = 14;
-    private const int EdgeHoldMs = 300;
 
     private static StageManagerController? _instance;
     private readonly ShellHost _host;
@@ -35,8 +34,8 @@ internal sealed unsafe class StageManagerController : IDisposable
     private readonly Dictionary<nint, StageStripWindow> _strips = [];
     private readonly Windows.System.DispatcherQueueTimer _settle, _poll;
     private StageTransition? _transition;
-    private StageStripWindow? _raised;
-    private long _edgeSince = -1;
+    /// <summary>Ekran dışından kendiliğinden geri gelen pencereler: kaç kez yeniden saklandı.</summary>
+    private readonly Dictionary<nint, int> _escapes = [];
     private bool _enabled, _disposed;
     private readonly HWINEVENTHOOK _minimizeHook;
     private readonly Windows.System.DispatcherQueueTimer _minimizeSettle;
@@ -67,8 +66,9 @@ internal sealed unsafe class StageManagerController : IDisposable
         _minimizeSettle.IsRepeating = false;
         _minimizeSettle.Tick += (_, _) => Guard(OnMinimizeSettled);
         _poll = q.CreateTimer();
-        _poll.Interval = TimeSpan.FromMilliseconds(100);
-        _poll.Tick += (_, _) => Guard(PollEdge);
+        _poll.Interval = TimeSpan.FromSeconds(1);
+        _poll.Tick += (_, _) => Guard(EverySecond);
+        MenuBarWindow.FullscreenStateChanged += OnFullscreenChanged;
         host.CommandReceived += OnCommand;
         bars.Foreground.Changed += OnForegroundChanged;
         dock.Tracker.Changed += OnAppsChanged;
@@ -147,7 +147,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         _model.Clear();
         foreach (var s in _strips.Values) s.Dispose();
         _strips.Clear();
-        _raised = null;
+        _escapes.Clear();
     }
 
     // ---- Ön plan ----
@@ -161,7 +161,6 @@ internal sealed unsafe class StageManagerController : IDisposable
     private void OnForegroundSettled()
     {
         if (!_enabled || _transition != null || _minimizing.Count > 0) return; // küçültme bitince yeniden
-        foreach (var s in _strips.Values) if (s != _raised) s.PlaceAboveDesktop();
         if (FullscreenProbe.ForegroundIsFullscreen()) return;
         nint h = (nint)_bars.Foreground.Foreground.Value;
         if (h == _skipForeground && IsHidden(h)) return;
@@ -186,12 +185,14 @@ internal sealed unsafe class StageManagerController : IDisposable
 
         var moves = new List<(nint, RECT, RECT)>();
         var outgoingWindows = new List<(nint H, RECT From)>();
+        var hide = new List<(nint H, int X, int Y)>();
         if (outgoing != null)
         {
             foreach (var h in WindowsOf(outgoing, m))
                 if (!IsHidden(h) && !WindowTracker.IsIconic(h) && WindowMover.TryGetRect(h, out var r))
-                    outgoingWindows.Add((h, ToRect(r)));
-            HideApp(outgoing, m);
+                    outgoingWindows.Add((h, WindowFrame.Shrink(ToRect(r), WindowFrame.InsetsOf(h))));
+            // Önce kayıt, taşıma katman ekrana geldikten sonra: arada bir kare boş sahne görünüyordu.
+            hide = PlanHide(outgoing, m);
         }
         RefreshStrips(hide: outgoing is null ? null : (m.Handle, outgoing));
         strip = _strips.GetValueOrDefault(m.Handle);
@@ -206,15 +207,16 @@ internal sealed unsafe class StageManagerController : IDisposable
         void Done()
         {
             _transition = null;
-            foreach (var x in incomingMoved) RestoreOne(x);
+            foreach (var x in incomingMoved) RestoreOne(x, m);
             SaveRecords();
             _strips.GetValueOrDefault(m.Handle)?.SetHidden(null);
             if (activate != 0 && WindowMover.Exists(activate)) Foreground.TryActivate((HWND)activate);
             if (_enabled) _settle.Start(); // geçiş sırasında başka bir uygulama öne geldiyse
         }
 
-        if (moves.Count == 0) { Done(); return; }
-        _transition = new StageTransition(_host, m, moves, Done);
+        if (moves.Count == 0) { ApplyHide(hide); Done(); return; }
+        _transition = new StageTransition(_host, StageTransition.LayerRect(m.Bounds, WorkArea(m)), moves, Done);
+        ApplyHide(hide);
     }
 
     // ---- Küçültme ----
@@ -273,10 +275,17 @@ internal sealed unsafe class StageManagerController : IDisposable
         RefreshStrips();
     }
 
-    /// <summary>Pencerenin sahnedeki yeri: eski köşesi ve şimdiki boyutu; büyütülmüş açılacaksa çalışma alanı.</summary>
-    private static RECT StageRect(MovedWindow x, CoreRect current, MonitorInfo m) =>
-        x.Minimized && x.Maximized ? ToRect(WorkArea(m))
-            : new RECT { left = x.Left, top = x.Top, right = x.Left + current.Width, bottom = x.Top + current.Height };
+    /// <summary>
+    /// Pencerenin sahnedeki görünen çerçevesi: eski köşesi ve şimdiki boyutu; büyütülmüşse (ya da büyütülmüş açılacaksa)
+    /// çalışma alanı.
+    /// </summary>
+    private static RECT StageRect(MovedWindow x, CoreRect current, MonitorInfo m)
+    {
+        nint h = (nint)x.Hwnd;
+        if (x.Minimized ? x.Maximized : WindowMover.IsMaximized(h)) return ToRect(WorkArea(m));
+        var win = new RECT { left = x.Left, top = x.Top, right = x.Left + current.Width, bottom = x.Top + current.Height };
+        return WindowFrame.Shrink(win, WindowFrame.InsetsOf(h));
+    }
 
     private void OnStripClicked(MonitorInfo m, string appId)
     {
@@ -288,24 +297,44 @@ internal sealed unsafe class StageManagerController : IDisposable
 
     // ---- Pencereler ----
 
-    private void HideApp(string appId, MonitorInfo m)
+    private void HideApp(string appId, MonitorInfo m) => ApplyHide(PlanHide(appId, m));
+
+    /// <summary>Uygulamanın sahnedeki pencerelerini kaydeder ve ekran dışı yerlerini döner (taşımaz).</summary>
+    private List<(nint H, int X, int Y)> PlanHide(string appId, MonitorInfo m)
     {
         var monitors = _bars.Monitors.Monitors;
         var rects = monitors.Select(x => x.Bounds).ToList();
         int home = monitors.ToList().IndexOf(m);
+        var plan = new List<(nint, int, int)>();
         foreach (var h in WindowsOf(appId, m))
         {
             if (IsHidden(h) || WindowTracker.IsIconic(h) || !WindowMover.TryGetRect(h, out var r)) continue;
             if (StageGeometry.OffscreenSpot(r, rects, home) is not { } spot) continue;
-            if (!WindowMover.MoveTo(h, spot.X, spot.Y)) continue; // yönetici penceresi: görünür kalır
             _moved.Add(new MovedWindow(h, r.Left, r.Top, spot.X, spot.Y));
+            plan.Add((h, spot.X, spot.Y));
         }
+        return plan;
     }
 
-    private void RestoreOne(MovedWindow x)
+    private void ApplyHide(List<(nint H, int X, int Y)> plan)
+    {
+        foreach (var (h, x, y) in plan)
+            if (!WindowMover.MoveTo(h, x, y)) _moved = StageRecordStore.Without(_moved, h); // yönetici penceresi: görünür kalır
+    }
+
+    private void RestoreOne(MovedWindow x, MonitorInfo? m = null)
     {
         WindowMover.RestoreToStage(x);
         _moved = StageRecordStore.Without(_moved, x.Hwnd);
+        _escapes.Remove((nint)x.Hwnd);
+        // Şerit yer ayırınca çalışma alanı daralır; ekran dışındaki büyütülmüş pencere eski boyutunda kalıyor (ölçüldü):
+        // sahneye dönünce yeni çalışma alanına sığdırılır.
+        nint h = (nint)x.Hwnd;
+        if (WindowMover.Exists(h) && WindowMover.IsMaximized(h) && (m ?? MonitorOf(h)) is { } mon)
+        {
+            var win = WindowFrame.Grow(ToRect(WorkArea(mon)), WindowFrame.InsetsOf(h));
+            WindowMover.SetRect(h, win.left, win.top, win.right - win.left, win.bottom - win.top);
+        }
     }
 
     private void SaveRecords()
@@ -370,7 +399,8 @@ internal sealed unsafe class StageManagerController : IDisposable
                 strip = new StageStripWindow(_host, m, _dock.Icons, id => Guard(() => OnStripClicked(mi, id)));
                 _strips[m.Handle] = strip;
             }
-            strip.SetApps(apps, WorkArea(m));
+            bool fullscreen = _bars.Bars.FirstOrDefault(b => b.Monitor.Handle == m.Handle)?.IsFullscreenHidden == true;
+            strip.SetApps(apps, WorkArea(m), fullscreen);
             if (hide is { } hd && hd.Monitor == m.Handle) strip.SetHidden(hd.App);
         }
     }
@@ -426,32 +456,50 @@ internal sealed unsafe class StageManagerController : IDisposable
         });
     }
 
-    // ---- Sol kenar ----
+    // ---- Denetim ----
 
-    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(POINT* p);
-
-    private void PollEdge()
+    private void OnFullscreenChanged() => Guard(() =>
     {
-        POINT pt;
-        if (!GetCursorPos(&pt)) return;
-        var p = pt;
-        if (_raised != null)
+        if (_enabled && _transition is null) RefreshStrips(); // tam ekranda şerit gizlenir ve yerini bırakır
+    });
+
+    private void EverySecond()
+    {
+        foreach (var s in _strips.Values) s.EnsureReserved();
+        if (_transition is not null) return;
+        CheckHidden();
+        // Çalışma alanı sonradan değişebilir (dock tam ekrandan sonra geç yer alır): şerit yüksekliği güncellensin.
+        // Değişmeyen yuvalar yeniden kurulmaz.
+        RefreshStrips();
+    }
+
+    /// <summary>
+    /// Ekran dışındaki pencere kendiliğinden ekrana döndüyse (uygulama ya da Windows taşıdı; 2026-12-16'da Claude
+    /// penceresi ana monitörde büyütülmüş göründü) yeniden saklanır; üçüncüsünde bırakılır, uygulama şeritten düşer.
+    /// </summary>
+    private void CheckHidden()
+    {
+        var monitors = _bars.Monitors.Monitors;
+        bool dropped = false;
+        foreach (var x in _moved.ToList())
         {
-            if (_raised.ContainsScreenPoint(p.X, p.Y) || p.X <= _raised.Monitor.Bounds.Left + 1) return;
-            _raised.PlaceAboveDesktop();
-            _raised = null;
+            nint h = (nint)x.Hwnd;
+            if (!WindowMover.TryGetRect(h, out var r) || WindowTracker.IsIconic(h)) continue;
+            if (r.Left == x.OffLeft && r.Top == x.OffTop) continue;
+            if (!monitors.Any(mon => r.Left < mon.Bounds.Right && r.Right > mon.Bounds.Left && r.Top < mon.Bounds.Bottom && r.Bottom > mon.Bounds.Top)) continue;
+            int n = _escapes[h] = _escapes.GetValueOrDefault(h) + 1;
+            if (n <= 2 && WindowMover.MoveTo(h, x.OffLeft, x.OffTop))
+            {
+                FsTrace.Write($"sahne: ekran dışındaki pencere geri gelmiş ({r.Left},{r.Top}), yeniden saklandı");
+                continue;
+            }
+            FsTrace.Write($"sahne: pencere ekran dışında durmuyor ({r.Left},{r.Top}), bırakıldı");
+            _moved = StageRecordStore.Without(_moved, x.Hwnd);
+            _escapes.Remove(h);
+            dropped = true;
         }
-        var strip = _strips.Values.FirstOrDefault(s =>
-            p.X <= s.Monitor.Bounds.Left + 1 && p.X >= s.Monitor.Bounds.Left &&
-            p.Y >= s.Monitor.Bounds.Top && p.Y < s.Monitor.Bounds.Bottom); // Mac'teki gibi bütün sol kenar
-        if (strip is null) { _edgeSince = -1; return; }
-        long now = Environment.TickCount64;
-        if (_edgeSince < 0) { _edgeSince = now; return; }
-        if (now - _edgeSince < EdgeHoldMs) return;
-        strip.Raise();
-        _raised = strip;
-        _edgeSince = -1;
+        foreach (var h in _escapes.Keys.ToList()) if (!_moved.Any(x => x.Hwnd == h)) _escapes.Remove(h);
+        if (dropped) { SaveRecords(); OnAppsChanged(); }
     }
 
     private static RECT ToRect(CoreRect r) => new() { left = r.Left, top = r.Top, right = r.Right, bottom = r.Bottom };
@@ -470,6 +518,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         _bars.Foreground.Changed -= OnForegroundChanged;
         _dock.Tracker.Changed -= OnAppsChanged;
         _bars.Monitors.Changed -= OnMonitorsChanged;
+        MenuBarWindow.FullscreenStateChanged -= OnFullscreenChanged;
         if (!_minimizeHook.IsNull) PInvoke.UnhookWinEvent(_minimizeHook);
         _poll.Stop();
         _settle.Stop();

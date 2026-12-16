@@ -7,8 +7,19 @@ public static class AppBarRules
     /// alanına uygulamaz (oyundan Alt+Tab sonrası, kabuk açılışı): pencereler menü çubuğunun ve dock'un altına uzanır.
     /// </summary>
     public static bool IsApplied(Rect monitor, Rect work, int heightPx, bool bottom) =>
-        bottom ? work.Bottom <= monitor.Bottom - heightPx : work.Top >= monitor.Top + heightPx;
+        IsApplied(monitor, work, heightPx, bottom ? AppBarEdge.Bottom : AppBarEdge.Top);
+
+    /// <param name="sizePx">Kenara dik ölçü: üst/alt çubukta yükseklik, sol şeritte genişlik.</param>
+    public static bool IsApplied(Rect monitor, Rect work, int sizePx, AppBarEdge edge) => edge switch
+    {
+        AppBarEdge.Bottom => work.Bottom <= monitor.Bottom - sizePx,
+        AppBarEdge.Left => work.Left >= monitor.Left + sizePx,
+        _ => work.Top >= monitor.Top + sizePx,
+    };
 }
+
+/// <summary>Yer ayrılan kenar: menü çubuğu üst, dock alt, sahne yöneticisi şeridi sol.</summary>
+public enum AppBarEdge { Top, Bottom, Left }
 
 public enum RepairStep { None, FirstMiss, Repair, Recovered }
 
