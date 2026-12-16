@@ -60,11 +60,21 @@ internal sealed unsafe class AppBar : IDisposable
         data.uEdge = bottom ? PInvoke.ABE_BOTTOM : PInvoke.ABE_TOP;
         PInvoke.SHAppBarMessage(PInvoke.ABM_SETPOS, ref data);
         _placed = data.rc;
-        Hosting.FsTrace.Write($"{Name} ayır {data.rc.left},{data.rc.top},{data.rc.right},{data.rc.bottom}");
-        return data.rc;
+        Hosting.FsTrace.Write($"{Name} ayır {data.rc.left},{data.rc.top},{data.rc.right},{data.rc.bottom}" +
+            (_nudge != 0 ? $" ({_nudge} px kaydırılmış)" : ""));
+        return Shift(data.rc, -_nudge); // pencere kaydırılmamış yere
     }
 
     private RECT _placed;
+
+    /// <summary>Onarımda istenen yerin ekrana doğru kaydırılması (px, <see cref="AppBarRules.Nudge"/>).</summary>
+    private int _nudge;
+
+    private RECT Shift(RECT r, int px)
+    {
+        var n = AppBarRules.Nudge(new Rect(r.left, r.top, r.right, r.bottom), _bottom, px);
+        return new RECT { left = n.Left, top = n.Top, right = n.Right, bottom = n.Bottom };
+    }
 
     /// <summary>Kabuğun bu çubuğa önerdiği yer (ABM_QUERYPOS); yükseklik korunur.</summary>
     private RECT Query()
@@ -78,7 +88,7 @@ internal sealed unsafe class AppBar : IDisposable
         // Kabuk kenarı başka bir AppBar yüzünden kaydırabilir; yüksekliği koru.
         if (_bottom) data.rc.top = data.rc.bottom - _height;
         else data.rc.bottom = data.rc.top + _height;
-        return data.rc;
+        return Shift(data.rc, _nudge);
     }
 
     /// <summary>Ayrılan yeri bırakır (tam ekran, kapanış).</summary>
@@ -89,6 +99,7 @@ internal sealed unsafe class AppBar : IDisposable
         PInvoke.SHAppBarMessage(PInvoke.ABM_REMOVE, ref data);
         _registered = false;
         _repair.Reset();
+        _nudge = 0;
         Hosting.FsTrace.Write($"{Name} bırak");
     }
 
@@ -124,6 +135,10 @@ internal sealed unsafe class AppBar : IDisposable
                 var data = NewData();
                 PInvoke.SHAppBarMessage(PInvoke.ABM_REMOVE, ref data); // Release() sayacı sıfırlardı
                 _registered = false;
+                // Aynı yer yeniden istenince takılı durumda kaydedilmiyordu (2026-12-16: dock'un 1368..1440 isteği
+                // defalarca yansımadı; aynı anda başka bir yer ve başka bir sürecin aynı isteği kaydedildi). Her
+                // denemede 1 px farklı yer: pencereler dock'tan en çok 3 px yukarıda biter.
+                _nudge = Math.Min(_nudge + 1, 3);
                 PositionChanged?.Invoke(Reserve(_monitor, _height, _bottom));
                 break;
         }

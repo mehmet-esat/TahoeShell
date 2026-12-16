@@ -39,6 +39,23 @@ public class AppBarRulesTests
     }
 }
 
+public class AppBarNudgeTests
+{
+    [Fact]
+    public void Nudge_moves_bottom_bar_up_and_top_bar_down()
+    {
+        Assert.Equal(new Rect(0, 1367, 2560, 1439), AppBarRules.Nudge(new Rect(0, 1368, 2560, 1440), bottom: true, 1));
+        Assert.Equal(new Rect(0, 2, 2560, 30), AppBarRules.Nudge(new Rect(0, 0, 2560, 28), bottom: false, 2));
+    }
+
+    [Fact]
+    public void Nudged_reservation_still_counts_as_applied()
+    {
+        var mon = new Rect(0, 0, 2560, 1440);
+        Assert.True(AppBarRules.IsApplied(mon, new Rect(0, 28, 2560, 1367), 72, bottom: true));
+    }
+}
+
 public class ReservationRepairTests
 {
     [Fact]

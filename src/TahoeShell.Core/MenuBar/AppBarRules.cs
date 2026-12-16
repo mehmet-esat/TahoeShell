@@ -8,6 +8,14 @@ public static class AppBarRules
     /// </summary>
     public static bool IsApplied(Rect monitor, Rect work, int heightPx, bool bottom) =>
         bottom ? work.Bottom <= monitor.Bottom - heightPx : work.Top >= monitor.Top + heightPx;
+
+    /// <summary>
+    /// Ayrılan yeri ekranın içine doğru <paramref name="px"/> kaydırır (alt çubuk yukarı, üst çubuk aşağı). Onarımda
+    /// kullanılır: takılı durumda Explorer çubuğun hep aynı olan isteğini kaydetmiyor, farklı bir yeri kaydediyor
+    /// (2026-12-16 denemeleri). Pencereler çubuktan 1-3 px uzakta biter; ayrılan yer yine yeterli sayılır.
+    /// </summary>
+    public static Rect Nudge(Rect r, bool bottom, int px) =>
+        bottom ? r with { Top = r.Top - px, Bottom = r.Bottom - px } : r with { Top = r.Top + px, Bottom = r.Bottom + px };
 }
 
 public enum RepairStep { None, FirstMiss, Repair, Recovered }
