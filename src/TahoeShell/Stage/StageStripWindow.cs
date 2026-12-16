@@ -166,6 +166,22 @@ internal sealed unsafe class StageStripWindow : SurfaceWindow
         DwmUpdateThumbnailProperties(thumb, &p);
     }
 
+    /// <summary>
+    /// Bir yuvayı gizler (null: hepsini gösterir): geçişte şeride uçan uygulamanın yuvası, katmandaki resim oraya
+    /// varana kadar boş durur.
+    /// </summary>
+    public void SetHidden(string? appId)
+    {
+        foreach (var sl in _slots)
+        {
+            bool visible = sl.App.Id != appId;
+            var p = new DWM_THUMBNAIL_PROPERTIES { dwFlags = 0x8, fVisible = visible ? 1 : 0 };
+            foreach (var t in sl.Thumbs) DwmUpdateThumbnailProperties(t, &p);
+            if (sl.Icon != null) sl.Icon.Visual.IsVisible = visible;
+            if (sl.Shadow != null) sl.Shadow.IsVisible = visible;
+        }
+    }
+
     /// <summary>Uygulamanın öndeki küçük resminin ekrandaki yeri (geçiş animasyonunun ucu).</summary>
     public RECT? SlotScreenRect(string appId)
     {

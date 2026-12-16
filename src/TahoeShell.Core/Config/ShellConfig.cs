@@ -18,6 +18,9 @@ public sealed class ShellConfig
 
     public bool AutoHideDock { get; set; }
 
+    /// <summary>Sahne Yöneticisi açık mı (denetim merkezindeki daire).</summary>
+    public bool StageManager { get; set; }
+
     /// <summary>Etkin köşeler: köşe adı → eylem adı (<see cref="HotCorners"/>). Olmayan köşe kapalıdır.</summary>
     public Dictionary<string, string> HotCorners { get; set; } = TahoeShell.Core.Config.HotCorners.Defaults();
 
