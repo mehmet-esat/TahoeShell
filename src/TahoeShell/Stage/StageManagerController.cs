@@ -39,6 +39,8 @@ internal sealed unsafe class StageManagerController : IDisposable
     private long _edgeSince = -1;
     private bool _enabled, _disposed;
     private readonly HWINEVENTHOOK _minimizeHook;
+    private readonly Windows.System.DispatcherQueueTimer _minimizeSettle;
+    private readonly HashSet<nint> _minimizing = [];
     private const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
 
     public StageManagerController(ShellHost host, MenuBarManager bars, DockController dock)
@@ -53,6 +55,12 @@ internal sealed unsafe class StageManagerController : IDisposable
         _settle.Interval = TimeSpan.FromMilliseconds(120);
         _settle.IsRepeating = false;
         _settle.Tick += (_, _) => Guard(OnForegroundSettled);
+        // Küçültme bitince (Windows'un animasyonu ve sonraki pencereyi öne getirmesi) ele alınır: hemen açılan pencere
+        // öne geçiyordu (2026-12-16).
+        _minimizeSettle = q.CreateTimer();
+        _minimizeSettle.Interval = TimeSpan.FromMilliseconds(300);
+        _minimizeSettle.IsRepeating = false;
+        _minimizeSettle.Tick += (_, _) => Guard(OnMinimizeSettled);
         _poll = q.CreateTimer();
         _poll.Interval = TimeSpan.FromMilliseconds(100);
         _poll.Tick += (_, _) => Guard(PollEdge);
@@ -146,7 +154,7 @@ internal sealed unsafe class StageManagerController : IDisposable
 
     private void OnForegroundSettled()
     {
-        if (!_enabled || _transition != null) return;
+        if (!_enabled || _transition != null || _minimizing.Count > 0) return; // küçültme bitince yeniden
         foreach (var s in _strips.Values) if (s != _raised) s.PlaceAboveDesktop();
         if (FullscreenProbe.ForegroundIsFullscreen()) return;
         nint h = (nint)_bars.Foreground.Foreground.Value;
@@ -209,18 +217,32 @@ internal sealed unsafe class StageManagerController : IDisposable
     {
         if (idObject != 0 || _instance is not { } self) return;
         nint h = (nint)hwnd.Value;
-        self.Guard(() => self.OnMinimized(h));
+        self.Guard(() =>
+        {
+            if (!self._enabled) return;
+            self._minimizing.Add(h);
+            self._minimizeSettle.Stop();
+            self._minimizeSettle.Start();
+        });
+    }
+
+    private void OnMinimizeSettled()
+    {
+        var pending = _minimizing.ToList();
+        _minimizing.Clear();
+        foreach (var h in pending) OnMinimized(h);
+        if (_enabled) _settle.Start();
     }
 
     /// <summary>
     /// Mac'teki gibi küçültülen pencere Dock'a değil şeride iner: sahnedeki uygulamanın son görünür penceresi
     /// küçültülünce pencere ekran dışında yeniden açılır (canlı resmi çizilsin), uygulama şeridin başına geçer, resmi
-    /// pencerenin yerinden yuvasına kayar. Uygulamanın sahnede başka penceresi varsa sıradan küçültme (şerit uygulama
-    /// başına). Ardından Windows'un öne getirdiği pencerenin uygulaması sahneye gelir.
+    /// şeritte görünür (Windows küçültmeyi zaten canlandırdı). Uygulamanın sahnede başka penceresi varsa sıradan
+    /// küçültme (şerit uygulama başına). Ardından Windows'un öne getirdiği pencerenin uygulaması sahneye gelir.
     /// </summary>
     private void OnMinimized(nint h)
     {
-        if (!_enabled || _transition != null) return;
+        if (!_enabled || _transition != null || !WindowTracker.IsIconic(h)) return; // bu arada geri açıldıysa
         if (!Owners().TryGetValue(h, out var g) || IsHidden(h) || MonitorOf(h) is not { } m) return;
         if (_model.StageApp(m.Handle) != g.Id) return;
         if (WindowsOf(g.Id, m).Any(x => x != h && !WindowTracker.IsIconic(x) && !IsHidden(x))) return;
@@ -231,19 +253,8 @@ internal sealed unsafe class StageManagerController : IDisposable
         _moved.Add(rec);
         _model.Vacate(m.Handle);
         SaveRecords();
-        FsTrace.Write($"sahne {m.DeviceName}: {g.Id} küçültüldü → şerit");
-        RefreshStrips(hide: (m.Handle, g.Id));
-        if (_strips.GetValueOrDefault(m.Handle)?.SlotScreenRect(g.Id) is not { } slot || !WindowMover.TryGetRect(h, out var now))
-        {
-            _strips.GetValueOrDefault(m.Handle)?.SetHidden(null);
-            return;
-        }
-        _transition = new StageTransition(_host, m, [(h, StageRect(rec, now, m), slot)], () =>
-        {
-            _transition = null;
-            _strips.GetValueOrDefault(m.Handle)?.SetHidden(null);
-            if (_enabled) _settle.Start();
-        });
+        FsTrace.Write($"sahne {m.DeviceName}: {g.Id} küçültüldü → şerit ({rec.Left},{rec.Top} → {rec.OffLeft},{rec.OffTop})");
+        RefreshStrips();
     }
 
     /// <summary>Pencerenin sahnedeki yeri: eski köşesi ve şimdiki boyutu; büyütülmüş açılacaksa çalışma alanı.</summary>
@@ -446,6 +457,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         if (!_minimizeHook.IsNull) PInvoke.UnhookWinEvent(_minimizeHook);
         _poll.Stop();
         _settle.Stop();
+        _minimizeSettle.Stop();
         _transition?.Finish();
         if (_enabled) RestoreEverything(); // ayar açık kalır: sonraki açılışta yeniden dağıtılır
         if (_instance == this) _instance = null;

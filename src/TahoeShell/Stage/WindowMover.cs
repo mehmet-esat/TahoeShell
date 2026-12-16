@@ -87,24 +87,30 @@ internal static partial class WindowMover
 
     /// <summary>
     /// Küçültülmüş pencereyi küçültülmemiş olarak ekran dışında açar (DWM küçültülmüş pencerenin canlı resmini çizmez;
-    /// şeritte görünsün). <paramref name="spot"/>: pencerenin normal yerine göre ekran dışı konum. Normal yer çalışma
-    /// alanı koordinatlarındadır (ekran koordinatlarından menü çubuğu kadar kayık olabilir): konum farkla kaydırılır,
-    /// ekran dışı konumdaki 100 px pay bu kaymayı karşılar. Büyütülmüş pencere ekran dışında normal boyutta durur.
+    /// şeritte görünsün): etkinleştirmeden eski yerinde açılır, hemen <paramref name="spot"/>'a (açıldığı yere göre
+    /// ekran dışı konum) taşınır. Ekran dışı yer doğrudan SetWindowPlacement'a verilemiyor: Windows onu ekrana çekiyor
+    /// (2026-12-16: 1540'a istenen pencere 768'de açıldı, kayıt da yanlış monitörü gösterdi). Açıp aynı anda taşıyınca
+    /// pencere hiç görünmüyor (ölçüldü: yerinde bırakılan pencere 71 ms'de ekranda, taşınan 500 ms boyunca hiç).
+    /// Büyütülmüş pencere ekran dışında normal boyutta durur. Yer bulunamazsa pencere yeniden küçültülür.
     /// </summary>
     public static MovedWindow? UnminimizeOffscreen(nint h, Func<CoreRect, (int X, int Y)?> spot)
     {
         var wp = NewPlacement();
         if (!GetWindowPlacement(h, ref wp)) return null;
         var n = wp.rcNormalPosition;
-        if (spot(new CoreRect(n.Left, n.Top, n.Right, n.Bottom)) is not { } s) return null;
-        int dx = s.X - n.Left, dy = s.Y - n.Top;
         bool maximized = (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
-        var off = wp;
-        off.flags = 0;
-        off.showCmd = SW_SHOWNOACTIVATE;
-        off.rcNormalPosition = new RECT { Left = n.Left + dx, Top = n.Top + dy, Right = n.Right + dx, Bottom = n.Bottom + dy };
-        if (!SetWindowPlacement(h, ref off) || !GetWindowRect(h, out var r)) return null;
-        return new MovedWindow(h, r.Left - dx, r.Top - dy, r.Left, r.Top,
+        var open = wp;
+        open.flags = 0;
+        open.showCmd = SW_SHOWNOACTIVATE;
+        if (!SetWindowPlacement(h, ref open)) return null;
+        if (!GetWindowRect(h, out var r) || spot(new CoreRect(r.Left, r.Top, r.Right, r.Bottom)) is not { } s
+            || !MoveTo(h, s.X, s.Y))
+        {
+            wp.showCmd = SW_SHOWMINNOACTIVE;
+            SetWindowPlacement(h, ref wp);
+            return null;
+        }
+        return new MovedWindow(h, r.Left, r.Top, s.X, s.Y,
             Minimized: true, Maximized: maximized, n.Left, n.Top, n.Right, n.Bottom);
     }
 
