@@ -33,6 +33,18 @@ public sealed class StageModel
         return previous;
     }
 
+    /// <summary>
+    /// Sahnedeki uygulama şeridin başına iner, sahne boşalır (son penceresi küçültüldü: Mac'te küçültülen pencere
+    /// Dock'a değil şeride gider). İnen uygulamayı döner (sahne boşsa null).
+    /// </summary>
+    public string? Vacate(nint monitor)
+    {
+        if (!_screens.TryGetValue(monitor, out var s) || s.Stage is not { } stage) return null;
+        s.Strip.Insert(0, stage);
+        s.Stage = null;
+        return stage;
+    }
+
     /// <summary>Uygulamanın bu monitörde penceresi kalmadı.</summary>
     public void Remove(nint monitor, string appId)
     {

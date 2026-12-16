@@ -50,4 +50,25 @@ public class StageRecordTests
         Assert.True(A.IsRestorable(-8, 1540));
         Assert.False(A.IsRestorable(300, 400)); // kullanıcı (Win+Shift+ok vb.) kendisi taşıdı
     }
+
+    [Fact]
+    public void Minimized_window_roundtrips_with_its_placement()
+    {
+        using var dir = new TempDir();
+        var store = new StageRecordStore(dir.Path);
+        var m = new MovedWindow(0x9abc, 300, 150, 300, 1590, Minimized: true, Maximized: true, 300, 122, 1500, 922);
+        store.Save([m]);
+        Assert.Equal([m], new StageRecordStore(dir.Path).Load());
+    }
+
+    [Fact]
+    public void Old_record_without_placement_loads_as_not_minimized()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "stage.json"),
+            """[{"Hwnd":4660,"Left":-8,"Top":20,"OffLeft":-8,"OffTop":1540}]""");
+        var loaded = Assert.Single(new StageRecordStore(dir.Path).Load());
+        Assert.Equal(A, loaded);
+        Assert.False(loaded.Minimized);
+    }
 }

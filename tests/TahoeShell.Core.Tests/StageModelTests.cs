@@ -79,4 +79,34 @@ public class StageModelTests
         Assert.Null(s.StageApp(M1));
         Assert.Empty(s.Strip(M1));
     }
+
+    [Fact]
+    public void Vacate_sends_stage_app_to_front_of_strip()
+    {
+        var s = new StageModel();
+        s.Activate(M1, "a");
+        s.Activate(M1, "b");
+        Assert.Equal("b", s.Vacate(M1));
+        Assert.Null(s.StageApp(M1));
+        Assert.Equal(["b", "a"], s.Strip(M1));
+    }
+
+    [Fact]
+    public void Vacate_with_empty_stage_does_nothing()
+    {
+        var s = new StageModel();
+        Assert.Null(s.Vacate(M1));
+        Assert.Empty(s.Strip(M1));
+    }
+
+    [Fact]
+    public void Activate_after_vacate_returns_no_outgoing_app()
+    {
+        var s = new StageModel();
+        s.Activate(M1, "a");
+        s.Vacate(M1);
+        Assert.Null(s.Activate(M1, "a"));
+        Assert.Equal("a", s.StageApp(M1));
+        Assert.Empty(s.Strip(M1));
+    }
 }

@@ -3,8 +3,14 @@ using System.Text.Json.Serialization;
 
 namespace TahoeShell.Core.Stage;
 
-/// <summary>Sahne Yöneticisi'nin ekran dışına taşıdığı pencere: eski sol üst köşesi ve koyduğumuz yer (piksel).</summary>
-public readonly record struct MovedWindow(long Hwnd, int Left, int Top, int OffLeft, int OffTop)
+/// <summary>
+/// Sahne Yöneticisi'nin ekran dışına taşıdığı pencere: eski sol üst köşesi ve koyduğumuz yer (piksel).
+/// <paramref name="Minimized"/>: kullanıcı küçülttüğü için şeride alındı (küçültülmüş pencerenin canlı resmi
+/// çizilmediğinden ekran dışında açıldı). Geri konurken Windows'un özgün yerleşimi kullanılır:
+/// <paramref name="Maximized"/> (büyütülmüş olarak açılacaktı) ve Normal* (çalışma alanı koordinatlarında normal yeri).
+/// </summary>
+public readonly record struct MovedWindow(long Hwnd, int Left, int Top, int OffLeft, int OffTop,
+    bool Minimized = false, bool Maximized = false, int NormalLeft = 0, int NormalTop = 0, int NormalRight = 0, int NormalBottom = 0)
 {
     /// <summary>Pencere hâlâ bizim koyduğumuz yerde mi; kullanıcı kendisi taşıdıysa geri koyarken dokunulmaz.</summary>
     public bool IsRestorable(int currentLeft, int currentTop) => currentLeft == OffLeft && currentTop == OffTop;

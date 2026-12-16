@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using TahoeShell.Core.Stage;
 using TahoeShell.Dock;
@@ -7,6 +8,7 @@ using TahoeShell.Monitors;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.UI.Accessibility;
 using CoreRect = TahoeShell.Core.MenuBar.Rect;
 
 namespace TahoeShell.Stage;
@@ -36,6 +38,8 @@ internal sealed unsafe class StageManagerController : IDisposable
     private StageStripWindow? _raised;
     private long _edgeSince = -1;
     private bool _enabled, _disposed;
+    private readonly HWINEVENTHOOK _minimizeHook;
+    private const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
 
     public StageManagerController(ShellHost host, MenuBarManager bars, DockController dock)
     {
@@ -56,6 +60,8 @@ internal sealed unsafe class StageManagerController : IDisposable
         bars.Foreground.Changed += OnForegroundChanged;
         dock.Tracker.Changed += OnAppsChanged;
         bars.Monitors.Changed += OnMonitorsChanged;
+        _minimizeHook = PInvoke.SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, HMODULE.Null,
+            &OnMinimizeEvent, 0, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
         if (host.Config.StageManager) host.After(TimeSpan.FromSeconds(1), () => Guard(Enable));
     }
 
@@ -179,7 +185,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         if (fromSlot is { } slot)
             foreach (var x in incomingMoved)
                 if (WindowMover.TryGetRect((nint)x.Hwnd, out var r))
-                    moves.Add(((nint)x.Hwnd, slot, new RECT { left = x.Left, top = x.Top, right = x.Left + r.Width, bottom = x.Top + r.Height }));
+                    moves.Add(((nint)x.Hwnd, slot, StageRect(x, r, m)));
         SaveRecords();
 
         void Done()
@@ -195,6 +201,55 @@ internal sealed unsafe class StageManagerController : IDisposable
         if (moves.Count == 0) { Done(); return; }
         _transition = new StageTransition(_host, m, moves, Done);
     }
+
+    // ---- Küçültme ----
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static void OnMinimizeEvent(HWINEVENTHOOK hook, uint evt, HWND hwnd, int idObject, int idChild, uint thread, uint time)
+    {
+        if (idObject != 0 || _instance is not { } self) return;
+        nint h = (nint)hwnd.Value;
+        self.Guard(() => self.OnMinimized(h));
+    }
+
+    /// <summary>
+    /// Mac'teki gibi küçültülen pencere Dock'a değil şeride iner: sahnedeki uygulamanın son görünür penceresi
+    /// küçültülünce pencere ekran dışında yeniden açılır (canlı resmi çizilsin), uygulama şeridin başına geçer, resmi
+    /// pencerenin yerinden yuvasına kayar. Uygulamanın sahnede başka penceresi varsa sıradan küçültme (şerit uygulama
+    /// başına). Ardından Windows'un öne getirdiği pencerenin uygulaması sahneye gelir.
+    /// </summary>
+    private void OnMinimized(nint h)
+    {
+        if (!_enabled || _transition != null) return;
+        if (!Owners().TryGetValue(h, out var g) || IsHidden(h) || MonitorOf(h) is not { } m) return;
+        if (_model.StageApp(m.Handle) != g.Id) return;
+        if (WindowsOf(g.Id, m).Any(x => x != h && !WindowTracker.IsIconic(x) && !IsHidden(x))) return;
+        var monitors = _bars.Monitors.Monitors;
+        var rects = monitors.Select(x => x.Bounds).ToList();
+        int home = monitors.ToList().IndexOf(m);
+        if (WindowMover.UnminimizeOffscreen(h, r => StageGeometry.OffscreenSpot(r, rects, home)) is not { } rec) return;
+        _moved.Add(rec);
+        _model.Vacate(m.Handle);
+        SaveRecords();
+        FsTrace.Write($"sahne {m.DeviceName}: {g.Id} küçültüldü → şerit");
+        RefreshStrips(hide: (m.Handle, g.Id));
+        if (_strips.GetValueOrDefault(m.Handle)?.SlotScreenRect(g.Id) is not { } slot || !WindowMover.TryGetRect(h, out var now))
+        {
+            _strips.GetValueOrDefault(m.Handle)?.SetHidden(null);
+            return;
+        }
+        _transition = new StageTransition(_host, m, [(h, StageRect(rec, now, m), slot)], () =>
+        {
+            _transition = null;
+            _strips.GetValueOrDefault(m.Handle)?.SetHidden(null);
+            if (_enabled) _settle.Start();
+        });
+    }
+
+    /// <summary>Pencerenin sahnedeki yeri: eski köşesi ve şimdiki boyutu; büyütülmüş açılacaksa çalışma alanı.</summary>
+    private static RECT StageRect(MovedWindow x, CoreRect current, MonitorInfo m) =>
+        x.Minimized && x.Maximized ? ToRect(WorkArea(m))
+            : new RECT { left = x.Left, top = x.Top, right = x.Left + current.Width, bottom = x.Top + current.Height };
 
     private void OnStripClicked(MonitorInfo m, string appId)
     {
@@ -222,7 +277,7 @@ internal sealed unsafe class StageManagerController : IDisposable
 
     private void RestoreOne(MovedWindow x)
     {
-        WindowMover.RestoreAll([x]);
+        WindowMover.RestoreToStage(x);
         _moved = StageRecordStore.Without(_moved, x.Hwnd);
     }
 
@@ -388,6 +443,7 @@ internal sealed unsafe class StageManagerController : IDisposable
         _bars.Foreground.Changed -= OnForegroundChanged;
         _dock.Tracker.Changed -= OnAppsChanged;
         _bars.Monitors.Changed -= OnMonitorsChanged;
+        if (!_minimizeHook.IsNull) PInvoke.UnhookWinEvent(_minimizeHook);
         _poll.Stop();
         _settle.Stop();
         _transition?.Finish();

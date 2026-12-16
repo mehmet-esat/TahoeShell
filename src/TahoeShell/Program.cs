@@ -43,7 +43,7 @@ internal static class Program
         var taskbar = new TaskbarController();
 
         // Önceki süreç çöktüyse önce görev çubuğunu geri getir.
-        if (marker.TryReadStale(out _)) taskbar.RestoreAll();
+        if (marker.TryReadStale(out var stale)) taskbar.RestoreAll(stale.WasAutoHide);
 
         TaskbarOriginalState original = taskbar.ReadCurrent() with { OwnerPid = Environment.ProcessId };
         marker.Write(original);
@@ -55,7 +55,7 @@ internal static class Program
         void Restore()
         {
             if (Interlocked.Exchange(ref restored, 1) != 0) return;
-            taskbar.RestoreAll();
+            taskbar.RestoreAll(original.WasAutoHide);
             marker.Clear();
             Hud.BannerSuppressor.RestoreFromMarker(DataDir); // Windows bildirim balonları geri
         }
@@ -127,7 +127,7 @@ internal static class Program
         // yeni kabuk çalışırken geri gelirdi.
         if (marker.TryReadStale(out var state) && state.BelongsTo(parentPid))
         {
-            new TaskbarController().RestoreAll();
+            new TaskbarController().RestoreAll(state.WasAutoHide);
             marker.Clear();
             Services.TrayService.BroadcastTaskbarCreated(); // tepsi penceremiz öldü: simgeler Explorer'a geri eklensin
             RestoreStageWindows(); // Sahne Yöneticisi'nin ekran dışına taşıdığı pencereler

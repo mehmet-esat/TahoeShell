@@ -11,10 +11,10 @@ namespace TahoeShell.Taskbar;
 
 /// <summary>
 /// Windows görev çubuklarını (ana + ikincil monitörler) gizler ve geri getirir (spec 7.7).
-/// Karar (2026-11-12): Windows görev çubuğu kullanıcı ayarıyla kalıcı olarak altta ve "otomatik gizle"de
-/// durur. Üstteki yerleşik görev çubuğu (TaskbarLocation=1) gizliyken bile 48 px ayırıyordu; altta otomatik
-/// gizlemede çalışma alanı tamamen boş kalır. TahoeShell bu ayara dokunmaz, yalnızca pencereleri gizler;
-/// kapanınca/çökünce görev çubuğu alt kenarda erişilebilir kalır.
+/// Karar (2026-11-12): Windows görev çubuğu altta ve "otomatik gizle"de durur: gizliyken bile kapladığı yeri
+/// (48 px) ayırmaya devam ediyor; otomatik gizlemede çalışma alanı tamamen boş kalır. Karar (2026-12-16, kullanıcı
+/// onayıyla): ayar kendiliğinden kapanmıştı, dock pencereleri örtüyordu; kabuk açıkken otomatik gizlemeyi kendisi açık
+/// tutar (<see cref="SetAutoHide"/>), kapanınca/çökünce işaretteki özgün değere döndürür.
 /// </summary>
 internal sealed unsafe class TaskbarController : IDisposable
 {
@@ -42,6 +42,7 @@ internal sealed unsafe class TaskbarController : IDisposable
     /// <summary>Tüm görev çubuklarını gizler ve Explorer yeniden gösterirse tekrar gizler.</summary>
     public void HideAll()
     {
+        SetAutoHide(true);
         _hidden = true;
         _active = this;
         // Kanca ve yedek zamanlayıcı kendi iş parçacığında: arayüz iş parçacığındayken Explorer'ın tam ekrana girip
@@ -101,6 +102,7 @@ internal sealed unsafe class TaskbarController : IDisposable
     private static void OnGuard(HWND hwnd, uint msg, nuint id, uint time)
     {
         if (_active is not { _hidden: true }) return;
+        SetAutoHide(true); // Windows ayarı yeniden kapatırsa (2026-12-16'da kendiliğinden kapanmıştı)
         foreach (var h in FindAll())
             if (PInvoke.IsWindowVisible(h) && !IsOwn(h))
             {
@@ -116,8 +118,31 @@ internal sealed unsafe class TaskbarController : IDisposable
         return pid == (uint)Environment.ProcessId; // tepsi devralma penceremiz (zaten görünmez)
     }
 
-    /// <summary>Görev çubuklarını yeniden gösterir. Otomatik gizleme kalıcı karar olduğundan değiştirilmez.</summary>
-    public void RestoreAll()
+    /// <summary>Görev çubuklarını yeniden gösterir, otomatik gizlemeyi kabuk açılmadan önceki değerine döndürür.</summary>
+    public void RestoreAll(bool autoHide)
+    {
+        RestoreAll();
+        SetAutoHide(autoHide);
+    }
+
+    /// <summary>
+    /// Windows görev çubuğunun "otomatik gizle" ayarı (ABM_SETSTATE; Windows'un kalıcı ayarı). Kapalıyken gizlediğimiz
+    /// çubuk altta 48 px ayırıyor, Explorer dock'un yerini kimi zaman onun üstüne yığıyor (pencerelerle dock arasında
+    /// boşluk), kimi zaman hiç uygulamıyordu (pencereler dock'un altına uzanıyordu).
+    /// </summary>
+    public static void SetAutoHide(bool on)
+    {
+        var data = NewData(FindPrimary());
+        if (data.hWnd.IsNull) return;
+        bool now = (PInvoke.SHAppBarMessage(PInvoke.ABM_GETSTATE, ref data) & PInvoke.ABS_AUTOHIDE) != 0;
+        if (now == on) return;
+        data.lParam = (LPARAM)(nint)(on ? PInvoke.ABS_AUTOHIDE : 0);
+        PInvoke.SHAppBarMessage(PInvoke.ABM_SETSTATE, ref data);
+        Hosting.FsTrace.Write($"görev çubuğu otomatik gizle {(on ? "açıldı" : "kapatıldı")}");
+    }
+
+    /// <summary>Görev çubuklarını yeniden gösterir; otomatik gizlemeye dokunmaz.</summary>
+    private void RestoreAll()
     {
         _hidden = false;
         if (_threadId != 0)
