@@ -54,7 +54,7 @@ internal sealed unsafe partial class DockController : IDisposable
         _trashFull = _icons.TrashFull();
         _tracker.Changed += Rebuild;
         _icons.Changed += Rebuild;
-        bars.BarsRebuilt += Recreate;
+        bars.BarsRebuilt += OnBarsRebuilt;
         bars.Foreground.Changed += CheckFullscreenSoon;
         bars.Foreground.Moved += CheckFullscreenSoon;
         MenuBarWindow.FullscreenStateChanged += CheckFullscreenSoon;
@@ -83,6 +83,7 @@ internal sealed unsafe partial class DockController : IDisposable
         if (monitor is null) return;
         _window?.Dispose();
         _monitorHandle = monitor.Handle;
+        Hosting.FsTrace.Write($"dock kuruluyor @{monitor.Bounds.Left},{monitor.Bounds.Top}");
         var cfg = _host.Config;
         var w = new DockWindow(_host, monitor, cfg.Magnification, cfg.AutoHideDock);
         w.Clicked += e => Guard(() => OnClicked(e));
@@ -338,9 +339,33 @@ internal sealed unsafe partial class DockController : IDisposable
             {
                 items.Add(MenuItem.Separator);
                 items.Add(new MenuItem("Çıkış", () => { foreach (var h in g.Windows) PostMessageW(h, 0x0010 /*WM_CLOSE*/, 0, 0); }));
+                // Gezgin'i öldürmek masaüstünü de kapatır: onda yalnızca Çıkış var.
+                if (!g.Id.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase))
+                    items.Add(new MenuItem("Görevi Sonlandır", () => EndTask(g)));
             }
         }
         MenuWindow.Show(_host, items, anchor, _window.Monitor, PInvoke.GetForegroundWindow(), above: true);
+    }
+
+    /// <summary>Görev Yöneticisi'ndeki "Görevi sonlandır": pencerelerin süreçlerini alt süreçleriyle birlikte zorla kapatır.
+    /// Yönetici olarak çalışan bir uygulamaya erişim reddedilirse sessizce geçilir.</summary>
+    private static void EndTask(WindowTracker.AppGroup g)
+    {
+        var pids = WindowTracker.ProcessIds(g.Windows);
+        uint me = (uint)Environment.ProcessId;
+        pids.Remove(me);
+        Task.Run(() =>
+        {
+            foreach (var pid in pids)
+            {
+                try
+                {
+                    using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                    p.Kill(entireProcessTree: true);
+                }
+                catch (Exception) { } // çoktan kapandı ya da erişim yok
+            }
+        });
     }
 
     // ---- Yoklama: monitör geçişi, otomatik gizle, çöp kutusu ----
@@ -349,6 +374,7 @@ internal sealed unsafe partial class DockController : IDisposable
     {
         if (_window is null) return;
         if (++_ticks % TrashEveryTicks == 0) RefreshTrash();
+        _window.EnsureReserved();
         POINT pt;
         if (!GetCursorPos(&pt)) return;
         nint mon = MonitorFromPoint(pt, 2 /*NEAREST*/);
@@ -372,6 +398,16 @@ internal sealed unsafe partial class DockController : IDisposable
         Rebuild();
     }
 
+    /// <summary>
+    /// Dock'un monitörü değişmediyse yeniden kurulmaz (bkz. MenuBarManager.RebuildChanged): oyun başka monitörün
+    /// çözünürlüğünü değiştirdiğinde yeniden kaydolan dock'un yerini Explorer uygulamıyordu.
+    /// </summary>
+    private void OnBarsRebuilt()
+    {
+        if (_window is not null && _bars.Monitors.Monitors.Contains(_window.Monitor)) { CheckFullscreenSoon(); return; }
+        Recreate();
+    }
+
     private void CheckFullscreenSoon() => _host.Post(() =>
     {
         if (_window is null) return;
@@ -384,7 +420,7 @@ internal sealed unsafe partial class DockController : IDisposable
         _poll.Stop();
         _tracker.Changed -= Rebuild;
         _icons.Changed -= Rebuild;
-        _bars.BarsRebuilt -= Recreate;
+        _bars.BarsRebuilt -= OnBarsRebuilt;
         _bars.Foreground.Changed -= CheckFullscreenSoon;
         _bars.Foreground.Moved -= CheckFullscreenSoon;
         MenuBarWindow.FullscreenStateChanged -= CheckFullscreenSoon;

@@ -194,6 +194,11 @@ internal sealed class MenuBarWindow : SurfaceWindow
         UpdateFullscreen();
     }
 
+    private static readonly HashSet<MenuBarWindow> _hiddenBars = [];
+
+    /// <summary>Herhangi bir monitörün çubuğu tam ekran yüzünden gizli mi.</summary>
+    public static bool AnyFullscreen => _hiddenBars.Count > 0;
+
     // ---- Tam ekran (spec 7.3) ----
 
     private bool _fullscreenHidden;
@@ -230,8 +235,14 @@ internal sealed class MenuBarWindow : SurfaceWindow
         }
 
         bool? covered = FullscreenProbe.AtCenter(Monitor.Bounds);
-        if (covered is not { } fullscreen || fullscreen == _fullscreenHidden) return;
+        if (covered is not { } fullscreen || fullscreen == _fullscreenHidden)
+        {
+            if (!_fullscreenHidden) _appBar.EnsureApplied(); // yansımazsa yeniden kaydolur
+            return;
+        }
         _fullscreenHidden = fullscreen;
+        if (fullscreen) _hiddenBars.Add(this); else _hiddenBars.Remove(this);
+        Hosting.FsTrace.Write($"çubuk@{Monitor.Bounds.Left},{Monitor.Bounds.Top} tam ekran={fullscreen} orta={FullscreenProbe.DescribeCenter(Monitor.Bounds)} ön={Hosting.FsTrace.Describe(Windows.Win32.PInvoke.GetForegroundWindow())}");
         if (fullscreen)
         {
             Hide();
@@ -239,8 +250,10 @@ internal sealed class MenuBarWindow : SurfaceWindow
         }
         else
         {
-            SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
+            // Önce görün, sonra yer ayır: gizli pencerenin ayırdığı yeri Explorer çalışma alanına uygulamayabiliyor
+            // (dock'ta açılışta ölçüldü 2026-11-19; sıra değişince uygulandı). Pencere zaten eski yerinde.
             Show();
+            SetBounds(_appBar.Reserve(Monitor.Bounds, HeightPx));
             ScheduleFit();
         }
         FullscreenStateChanged?.Invoke();
@@ -556,6 +569,7 @@ internal sealed class MenuBarWindow : SurfaceWindow
         // Yarım kurulumdan da çağrılabilir: alanlar boş olabilir.
         if (_disposed) return;
         _disposed = true;
+        _hiddenBars.Remove(this);
         _clockTimer?.Stop();
         _tracker.Changed -= OnForegroundChanged;
         _tracker.Moved -= OnForegroundMoved;

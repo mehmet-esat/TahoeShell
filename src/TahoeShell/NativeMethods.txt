@@ -175,3 +175,6 @@ EnableWindow
 SetTimer
 KillTimer
 GetCursorPos
+PeekMessage
+PostThreadMessage
+GetTickCount

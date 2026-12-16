@@ -3,21 +3,20 @@ using System.Runtime.InteropServices;
 
 namespace TahoeShell.Switcher;
 
-internal enum SwitchKey { OpenNext, OpenPrev, Next, Prev, Commit, Cancel, Launcher, VolumeUp, VolumeDown, VolumeMute }
+internal enum SwitchKey { Launcher, VolumeUp, VolumeDown, VolumeMute }
 
 /// <summary>
-/// Alt+Tab'ı yakalayan düşük düzey klavye kancası. Kendi iş parçacığında ve mesaj döngüsünde çalışır, böylece kabuğun
-/// arayüz iş parçacığı meşgulken bile tuşlar gecikmez. Yalnızca Alt basılıyken Tab/Esc/oklar yutulur; Alt'ın kendisi
-/// hiçbir zaman yutulmaz (takılı Alt olmasın). Ön plandaki pencere tam ekransa (oyun) hiç karışmaz: Windows'un kendi
-/// Alt+Tab'ı çalışır. Olaylar <see cref="Pressed"/> ile kancanın iş parçacığından bildirilir.
+/// Düşük düzey klavye kancası: tek başına basılan Windows tuşu (Başlat yerine Tahoe Uygulamalar) ve ses tuşları (Tahoe
+/// göstergesi). Kendi iş parçacığında ve mesaj döngüsünde çalışır, böylece kabuğun arayüz iş parçacığı meşgulken bile
+/// tuşlar gecikmez. Ön plandaki pencere tam ekransa (oyun) hiç karışmaz. Alt+Tab'a dokunmaz: kullanıcı Windows'un
+/// kendi Alt+Tab'ını istedi (2026-12-16; önceden macOS Cmd+Tab benzeri kendi şeridimiz açılıyordu).
 /// </summary>
 internal static unsafe partial class KeyboardHook
 {
     private const int WH_KEYBOARD_LL = 13;
     private const nint WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
-    private const uint VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_RIGHT = 0x27, VK_SHIFT = 0x10,
-        VK_MENU = 0x12, VK_LMENU = 0xA4, VK_RMENU = 0xA5, VK_DUMMY = 0xE8;
-    private const uint LLKHF_INJECTED = 0x10, LLKHF_ALTDOWN = 0x20;
+    private const uint VK_DUMMY = 0xE8;
+    private const uint LLKHF_INJECTED = 0x10;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public nint extra; }
@@ -33,7 +32,6 @@ internal static unsafe partial class KeyboardHook
     [LibraryImport("user32.dll")] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged[Stdcall]<int, nint, nint, nint> proc, nint mod, uint thread);
     [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint hook, int code, nint w, nint l);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint hook);
-    [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int vk);
     [LibraryImport("user32.dll")] private static partial uint SendInput(uint count, INPUT* inputs, int size);
     [LibraryImport("user32.dll")] private static partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostThreadMessageW(uint thread, uint msg, nint w, nint l);
@@ -41,14 +39,10 @@ internal static unsafe partial class KeyboardHook
     [LibraryImport("kernel32.dll")] private static partial uint GetCurrentThreadId();
 
     private static Action<SwitchKey>? _pressed;
-    private static volatile bool _open;
     private static bool _winDown, _winUsed; // Windows tuşu tek başına mı basıldı (Başlat yerine Uygulamalar)
     private const uint VK_LWIN = 0x5B, VK_RWIN = 0x5C;
     private static uint _threadId;
     private static nint _hook;
-
-    /// <summary>Değiştirici açık mı (arayüz iş parçacığı kapatınca false yapar).</summary>
-    public static bool Open { get => _open; set => _open = value; }
 
     public static void Start(Action<SwitchKey> pressed)
     {
@@ -74,8 +68,6 @@ internal static unsafe partial class KeyboardHook
         if (_threadId != 0) PostThreadMessageW(_threadId, 0x0012 /*WM_QUIT*/, 0, 0);
         _threadId = 0;
     }
-
-    private static bool Down(uint vk) => (GetAsyncKeyState((int)vk) & 0x8000) != 0;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static nint Proc(int code, nint w, nint l)
@@ -124,38 +116,7 @@ internal static unsafe partial class KeyboardHook
             return true;
         }
         if (down && _winDown) _winUsed = true;
-        bool alt = (k->flags & LLKHF_ALTDOWN) != 0 || Down(VK_MENU);
-
-        if (_open)
-        {
-            if (!down && (vk == VK_LMENU || vk == VK_RMENU || vk == VK_MENU))
-            {
-                _open = false;
-                _pressed?.Invoke(SwitchKey.Commit);
-                return false; // Alt'ın bırakılması geçer
-            }
-            if (!down) return vk is VK_TAB or VK_ESCAPE or VK_LEFT or VK_RIGHT;
-            switch (vk)
-            {
-                case VK_TAB: _pressed?.Invoke(Down(VK_SHIFT) ? SwitchKey.Prev : SwitchKey.Next); return true;
-                case VK_RIGHT: _pressed?.Invoke(SwitchKey.Next); return true;
-                case VK_LEFT: _pressed?.Invoke(SwitchKey.Prev); return true;
-                case VK_ESCAPE: _open = false; _pressed?.Invoke(SwitchKey.Cancel); return true;
-            }
-            return false;
-        }
-
-        if (!down || vk != VK_TAB || !alt) return false;
-        if (Down(0x11) || Down(0x5B) || Down(0x5C)) return false; // Ctrl/Win ile: Windows'un kendi kısayolları
-        if (ForegroundIsFullscreen()) return false;
-        _open = true;
-        // Alt'ı "kullanılmış" say: bırakılınca ön plandaki uygulamanın menü çubuğu etkinleşmesin.
-        var inputs = stackalloc INPUT[2];
-        inputs[0] = new INPUT { type = 1, ki = new KEYBDINPUT { vk = (ushort)VK_DUMMY } };
-        inputs[1] = new INPUT { type = 1, ki = new KEYBDINPUT { vk = (ushort)VK_DUMMY, flags = 2 } };
-        SendInput(2, inputs, sizeof(INPUT));
-        _pressed?.Invoke(Down(VK_SHIFT) ? SwitchKey.OpenPrev : SwitchKey.OpenNext);
-        return true;
+        return false;
     }
 
     /// <summary>

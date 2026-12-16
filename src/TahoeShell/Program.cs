@@ -23,11 +23,11 @@ internal static class Program
             return Dev.Spike1b2.Run(spikeArgs.Length > 1 ? spikeArgs[1] : null, DataDir);
 #endif
 
-        if (args is [("--spotlight" or "--apps" or "--notifications" or "--switcher" or "--switcher-next" or "--switcher-cancel"
+        if (args is [("--spotlight" or "--apps" or "--notifications"
                 or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test") and var command])
             return SendCommand(command switch
             {
-                "--apps" => 2, "--notifications" => 3, "--switcher" => 4, "--switcher-next" => 5, "--switcher-cancel" => 6,
+                "--apps" => 2, "--notifications" => 3,
                 "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, _ => 1,
             });
 
@@ -37,6 +37,7 @@ internal static class Program
         // Tek kopya: ikinci kopya hiçbir şeye dokunmadan çıkar (özgün görev çubuğu durumu bozulmasın).
         using var single = new Mutex(initiallyOwned: true, @"Local\TahoeShell.Single", out bool isFirst);
         if (!isFirst) return 0;
+        Hosting.FsTrace.Init(DataDir);
 
         var marker = new TaskbarMarker(DataDir);
         var taskbar = new TaskbarController();
@@ -73,11 +74,11 @@ internal static class Program
             using var trayUi = tray != null ? new MenuBar.TrayController(host, menuBars, tray) : null;
             using var dock = new Dock.DockController(host, menuBars, DataDir);
             using var spotlight = new Spotlight.SpotlightController(host, menuBars, dock);
-            using var switcher = new Switcher.SwitcherController(host, menuBars, dock);
-            switcher.LauncherRequested += () => spotlight.Toggle(Spotlight.SpotlightMode.Apps, null);
+            using var hotkeys = new Switcher.HotkeyController(host);
+            hotkeys.LauncherRequested += () => spotlight.Toggle(Spotlight.SpotlightMode.Apps, null);
             using var volumeHud = new Hud.VolumeHudController(host, menuBars, services);
             using var banners = new Hud.BannerController(host, menuBars, services.Notifications, DataDir);
-            switcher.VolumeKey += volumeHud.OnKey;
+            hotkeys.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var hotCorners = new MenuBar.HotCornerController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;

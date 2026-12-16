@@ -25,6 +25,13 @@ internal static unsafe class FullscreenProbe
         return root.IsNull ? false : Classify(root, monitor);
     }
 
+    /// <summary>Tanı günlüğü için monitörün ortasındaki üst pencere.</summary>
+    public static string DescribeCenter(Rect monitor)
+    {
+        HWND hit = PInvoke.WindowFromPoint(new System.Drawing.Point((monitor.Left + monitor.Right) / 2, (monitor.Top + monitor.Bottom) / 2));
+        return Hosting.FsTrace.Describe(hit.IsNull ? 0 : (nint)PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT).Value);
+    }
+
     /// <summary>
     /// Ön plandaki pencere <paramref name="monitor"/>'ü (verilmezse kendi monitörünü) tam ekran kaplıyor mu
     /// (oyun, video). Masaüstü (WorkerW dahil) sayılmaz; belirsiz durum "hayır" sayılır.

@@ -108,10 +108,10 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             SetAutoHidden(true);
         };
         host.ThemeChanged += Recolor;
-        Reserve();
         _autoHidden = autoHide;
         Place();
         if (!autoHide) Show();
+        Reserve();
     }
 
     private static RECT InitialRect(MonitorInfo m) => new()
@@ -636,10 +636,17 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         Root.StartAnimation("Offset.Y", a);
     }
 
+    /// <summary>Ayrılan yer çalışma alanına yansımadıysa yeniden kaydolur (bkz. AppBar.EnsureApplied).</summary>
+    public void EnsureReserved()
+    {
+        if (!_autoHide && !_fullscreenHidden) _appBar.EnsureApplied();
+    }
+
     public void SetFullscreenHidden(bool hidden)
     {
         if (hidden == _fullscreenHidden) return;
         _fullscreenHidden = hidden;
+        Hosting.FsTrace.Write($"dock@{_monitor.Bounds.Left},{_monitor.Bounds.Top} tam ekran gizli={hidden}");
         if (hidden)
         {
             HideLabel();
@@ -647,8 +654,14 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
             _appBar.Release();
             return;
         }
-        Reserve();
-        if (!_autoHide) { Place(); Show(); }
+        if (!_autoHide)
+        {
+            Place();
+            Show();
+            // Görünür olduktan sonra: gizli/yerinde olmayan pencerenin ayırdığı yeri Explorer uygulamıyordu (açılışta
+            // dock'un yeri 16 sn çalışma alanına yansımadı; pencere yerleşip görününce ayrılan yer hemen yansıdı).
+            Reserve();
+        }
         // Tam ekrana girerken dock açıksa gizleme zamanlayıcısı SetAutoHidden'da boşa düşer ve _autoHidden false kalırdı;
         // o zaman RevealIfHidden hiç çalışmaz, dock bir daha görünmezdi. Pencere gizli: durumu da öyle yaz.
         else { _autoHidden = true; _hideTimer.Stop(); }

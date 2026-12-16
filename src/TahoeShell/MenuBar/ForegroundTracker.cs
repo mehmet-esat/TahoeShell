@@ -97,6 +97,7 @@ internal sealed unsafe class ForegroundTracker : IDisposable
         Foreground = hwnd;
         MonitorHandle = (nint)PInvoke.MonitorFromWindow(hwnd, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST).Value;
         AppDisplayName = ResolveName(hwnd, pid);
+        Hosting.FsTrace.Write("ön plan " + Hosting.FsTrace.Describe(hwnd));
         Raise(Changed);
     }
 

@@ -20,7 +20,7 @@ internal sealed unsafe class TaskbarController : IDisposable
 {
     private static TaskbarController? _active;
     private HWINEVENTHOOK _showHook;
-    private bool _hidden;
+    private volatile bool _hidden;
     private uint _hookPid;
 
     private static uint ExplorerPid()
@@ -44,31 +44,69 @@ internal sealed unsafe class TaskbarController : IDisposable
     {
         _hidden = true;
         _active = this;
-        // Kanca yalnızca Explorer'ın sürecine (sistem genelindeki her pencere gösteriminde uyanmasın). Explorer yeniden
-        // başlayınca TaskbarCreated ile buraya yeniden gelinir: süreç değiştiyse kanca yenilenir. Explorer yoksa (0) tümü.
-        uint pid = ExplorerPid();
-        if (!_showHook.IsNull && pid != _hookPid) { PInvoke.UnhookWinEvent(_showHook); _showHook = default; }
-        if (_showHook.IsNull)
-        {
-            _showHook = PInvoke.SetWinEventHook(PInvoke.EVENT_OBJECT_SHOW, PInvoke.EVENT_OBJECT_SHOW,
-                HMODULE.Null, &OnShow, pid, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
-            _hookPid = pid;
-        }
+        // Kanca ve yedek zamanlayıcı kendi iş parçacığında: arayüz iş parçacığındayken Explorer'ın tam ekrana girip
+        // çıkarken yeniden gösterdiği görev çubuğu ~250 ms görünüyordu (o anda arayüz iş parçacığı çubukları gizleyip
+        // yer ayırıyor, SHAppBarMessage Explorer'ı bekliyor; sahte tam ekran pencereyle ölçüldü 2026-11-19).
+        if (_threadId == 0) StartThread();
+        else PInvoke.PostThreadMessage(_threadId, WM_REHOOK, 0, 0); // Explorer yeniden başladıysa kanca yeni sürece
         foreach (var hwnd in FindAll()) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_HIDE);
-        // Yedek: Explorer çubuğu kendi kendine de gizleyip gösteriyor (kapat-aç sırasında ölçüldü); kancadan kaçan bir
-        // gösterim çubuğu kalıcı olarak altta bırakıyordu. Seyrek denetim (iş parçacığı zamanlayıcısı, mesaj döngüsünde).
-        if (_guardTimer == 0) _guardTimer = PInvoke.SetTimer(HWND.Null, 0, GuardMs, &OnGuard);
     }
 
     private const uint GuardMs = 2000;
-    private nuint _guardTimer;
+    private const uint WM_REHOOK = 0x8000 /*WM_APP*/ + 1;
+    private uint _threadId;
+    private Thread? _thread;
+
+    private void StartThread()
+    {
+        var ready = new ManualResetEventSlim();
+        _thread = new Thread(() =>
+        {
+            MSG m;
+            PInvoke.PeekMessage(out m, HWND.Null, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE); // ileti kuyruğu oluşsun
+            _threadId = PInvoke.GetCurrentThreadId();
+            Rehook();
+            // Yedek: Explorer çubuğu kendi kendine de gizleyip gösteriyor (kapat-aç sırasında ölçüldü); kancadan kaçan
+            // bir gösterim çubuğu kalıcı olarak altta bırakıyordu. Seyrek denetim (iş parçacığı zamanlayıcısı).
+            nuint timer = PInvoke.SetTimer(HWND.Null, 0, GuardMs, &OnGuard);
+            ready.Set();
+            while (PInvoke.GetMessage(out m, HWND.Null, 0, 0) > 0)
+            {
+                if (m.hwnd.IsNull && m.message == WM_REHOOK) { Rehook(); continue; }
+                PInvoke.DispatchMessage(in m); // iş parçacığı zamanlayıcısının geri çağrısı
+            }
+            PInvoke.KillTimer(HWND.Null, timer);
+            if (!_showHook.IsNull) { PInvoke.UnhookWinEvent(_showHook); _showHook = default; }
+        }) { IsBackground = true, Name = "TahoeShell görev çubuğu" };
+        _thread.Start();
+        ready.Wait(2000);
+    }
+
+    /// <summary>
+    /// Kanca yalnızca Explorer'ın sürecine (sistem genelindeki her pencere gösteriminde uyanmasın). Explorer yeniden
+    /// başlayınca TaskbarCreated ile HideAll yeniden çağrılır: süreç değiştiyse kanca yenilenir. Explorer yoksa (0) tümü.
+    /// Yalnızca kancanın iş parçacığında.
+    /// </summary>
+    private void Rehook()
+    {
+        uint pid = ExplorerPid();
+        if (!_showHook.IsNull && pid == _hookPid) return;
+        if (!_showHook.IsNull) PInvoke.UnhookWinEvent(_showHook);
+        _showHook = PInvoke.SetWinEventHook(PInvoke.EVENT_OBJECT_SHOW, PInvoke.EVENT_OBJECT_SHOW,
+            HMODULE.Null, &OnShow, pid, 0, PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+        _hookPid = pid;
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
     private static void OnGuard(HWND hwnd, uint msg, nuint id, uint time)
     {
         if (_active is not { _hidden: true }) return;
         foreach (var h in FindAll())
-            if (PInvoke.IsWindowVisible(h) && !IsOwn(h)) PInvoke.ShowWindow(h, SHOW_WINDOW_CMD.SW_HIDE);
+            if (PInvoke.IsWindowVisible(h) && !IsOwn(h))
+            {
+                PInvoke.ShowWindow(h, SHOW_WINDOW_CMD.SW_HIDE);
+                Hosting.FsTrace.Write("görev çubuğu yedek denetimle gizlendi " + Hosting.FsTrace.Describe(h));
+            }
     }
 
     private static bool IsOwn(HWND h)
@@ -82,8 +120,13 @@ internal sealed unsafe class TaskbarController : IDisposable
     public void RestoreAll()
     {
         _hidden = false;
-        if (!_showHook.IsNull) { PInvoke.UnhookWinEvent(_showHook); _showHook = default; }
-        if (_guardTimer != 0) { PInvoke.KillTimer(HWND.Null, _guardTimer); _guardTimer = 0; }
+        if (_threadId != 0)
+        {
+            PInvoke.PostThreadMessage(_threadId, 0x0012 /*WM_QUIT*/, 0, 0);
+            _thread?.Join(1000);
+            _threadId = 0;
+            _thread = null;
+        }
         foreach (var hwnd in FindAll()) PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOWNA);
     }
 
@@ -94,6 +137,7 @@ internal sealed unsafe class TaskbarController : IDisposable
     {
         if (idObject != 0 || _active is not { _hidden: true } || !IsTaskbar(hwnd)) return;
         PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_HIDE);
+        Hosting.FsTrace.Write($"görev çubuğu gösterildi, gizlendi ({PInvoke.GetTickCount() - time} ms gecikme) {Hosting.FsTrace.Describe(hwnd)}");
     }
 
     private static APPBARDATA NewData(HWND hwnd) => new() { cbSize = (uint)sizeof(APPBARDATA), hWnd = hwnd };

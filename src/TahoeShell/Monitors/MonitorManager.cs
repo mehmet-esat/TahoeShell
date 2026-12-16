@@ -60,6 +60,7 @@ internal sealed unsafe class MonitorManager : IDisposable
         var fresh = Enumerate();
         if (fresh.SequenceEqual(Monitors)) return;
         Monitors = fresh;
+        Hosting.FsTrace.Write("monitörler değişti: " + string.Join("; ", fresh.Select(m => $"{m.DeviceName} {m.Bounds.Left},{m.Bounds.Top},{m.Bounds.Right},{m.Bounds.Bottom} x{m.Scale}")));
         Changed?.Invoke();
     }
 

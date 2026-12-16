@@ -147,6 +147,28 @@ internal sealed unsafe partial class WindowTracker : IDisposable
         if (!same) Changed?.Invoke();
     }
 
+    /// <summary>Pencerelerin sahibi olan süreçler (UWP çerçevesinde içteki uygulama süreci; çerçeve sürecinin kendisi asla).</summary>
+    public static List<uint> ProcessIds(IReadOnlyList<nint> windows)
+    {
+        var pids = new List<uint>();
+        char* cls = stackalloc char[64];
+        foreach (var h in windows)
+        {
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid == 0) continue;
+            int n = GetClassNameW(h, cls, 64);
+            if (new string(cls, 0, Math.Max(n, 0)) == "ApplicationFrameWindow")
+            {
+                _childFound = 0;
+                EnumChildWindows(h, &FindForeignChild, (nint)pid);
+                if (_childFound == 0) continue; // askıya alınmış UWP: çerçeveyi (tüm UWP'leri) öldürme
+                pid = _childPid;
+            }
+            if (!pids.Contains(pid)) pids.Add(pid);
+        }
+        return pids;
+    }
+
     private static bool IsApp(nint h)
     {
         long ex = GetWindowLongPtr(h, GWL_EXSTYLE);
