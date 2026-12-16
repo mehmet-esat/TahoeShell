@@ -50,6 +50,8 @@ internal sealed unsafe partial class DockController : IDisposable
         _host = host;
         _bars = bars;
         _tracker = new WindowTracker(host);
+        // Tanı (--appbar-reset): dock yerini bırakıp yeniden ister (Explorer'ın yeri işleyip işlemediğini denemek için).
+        host.CommandReceived += code => { if (code == 15) _window?.ResetReservation(); };
         _icons = new DockIcons(host, dataDir);
         _trashFull = _icons.TrashFull();
         _tracker.Changed += Rebuild;

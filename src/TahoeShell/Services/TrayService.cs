@@ -32,7 +32,7 @@ internal sealed unsafe partial class TrayService : IWindowTarget, IDisposable
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DestroyIcon(nint icon);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool AllowSetForegroundWindow(uint pid);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SendNotifyMessageW(nint hwnd, uint msg, nuint w, nint l);
-    [LibraryImport("user32.dll")] private static partial nint SendMessageTimeoutW(nint hwnd, uint msg, nuint w, nint l, uint flags, uint timeout, out nint result);
+    [LibraryImport("user32.dll", SetLastError = true)] private static partial nint SendMessageTimeoutW(nint hwnd, uint msg, nuint w, nint l, uint flags, uint timeout, out nint result);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 
     private readonly ShellHost _host;
@@ -61,6 +61,7 @@ internal sealed unsafe partial class TrayService : IWindowTarget, IDisposable
             WINDOW_STYLE.WS_POPUP, 0, 0, 0, 0);
         WindowRouter.Register(_hwnd, this);
         MakeTop();
+        s_window = (nint)_hwnd.Value;
         _taskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
         host.TaskbarRecreated += OnExplorerRestarted;
         Broadcast();
@@ -102,6 +103,31 @@ internal sealed unsafe partial class TrayService : IWindowTarget, IDisposable
         }
         _explorerTray = 0;
         _explorerPid = 0;
+    }
+
+    private static nint s_window;
+    private static int s_aside;
+
+    /// <summary>
+    /// Kabuğun kendi SHAppBarMessage çağrıları için penceremiz bir an Z sırasının sonuna iner: SHAppBarMessage ilk
+    /// bulduğu Shell_TrayWnd'ye gönderir, o da bizimki (en üstte). Bizim üzerimizden iletilen yer ayırmayı Explorer
+    /// kabul ediyor (yanıt 1) ama çalışma alanına işlemiyordu (2026-12-16 tanı günlüğü: dock'un ve ekran kopup
+    /// gelince menü çubuklarının yansımayan bütün kayıtları bizden geçmiş, yansıyanların hepsi doğrudan Explorer'a
+    /// gitmişti). İç içe çağrılar sayılır; yalnızca arayüz iş parçacığından. Bu kısa anda başka uygulamaların tepsi
+    /// iletileri yalnızca Explorer'a gider.
+    /// </summary>
+    public static void StepAside()
+    {
+        const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
+        if (s_aside++ == 0 && s_window != 0)
+            SetWindowPos(s_window, 1 /*HWND_BOTTOM*/, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+    }
+
+    public static void StepBack()
+    {
+        const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
+        if (--s_aside == 0 && s_window != 0)
+            SetWindowPos(s_window, -1 /*HWND_TOPMOST*/, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
     }
 
     private void MakeTop()
@@ -165,7 +191,8 @@ internal sealed unsafe partial class TrayService : IWindowTarget, IDisposable
     {
         if (_explorerTray == 0) return 0;
         const uint SMTO_ABORTIFHUNG = 0x2;
-        SendMessageTimeoutW(_explorerTray, WM_COPYDATA, w.Value, l.Value, SMTO_ABORTIFHUNG, 2000, out nint result);
+        nint ok = SendMessageTimeoutW(_explorerTray, WM_COPYDATA, w.Value, l.Value, SMTO_ABORTIFHUNG, 2000, out nint result);
+        if (ok == 0) Hosting.FsTrace.Write($"tepsi iletisi Explorer'a ulaşmadı (hata {Marshal.GetLastPInvokeError()})");
         return result;
     }
 
@@ -183,6 +210,7 @@ internal sealed unsafe partial class TrayService : IWindowTarget, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        s_window = 0;
         _timer.Stop();
         _host.TaskbarRecreated -= OnExplorerRestarted;
         WindowRouter.Unregister(_hwnd);

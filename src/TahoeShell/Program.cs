@@ -24,11 +24,11 @@ internal static class Program
 #endif
 
         if (args is [("--spotlight" or "--apps" or "--notifications"
-                or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test" or "--stage") and var command])
+                or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test" or "--stage" or "--appbar-reset") and var command])
             return SendCommand(command switch
             {
                 "--apps" => 2, "--notifications" => 3,
-                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, "--stage" => Stage.StageManagerController.Command, _ => 1,
+                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, "--stage" => Stage.StageManagerController.Command, "--appbar-reset" => 15, _ => 1,
             });
 
         // Mağaza uygulamasının (Claude) içinden açıldıysa ayarlar paketin gizli kopyasına yazılırdı: dışarıda yeniden aç.

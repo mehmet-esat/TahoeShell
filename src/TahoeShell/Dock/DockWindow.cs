@@ -135,6 +135,13 @@ internal sealed unsafe partial class DockWindow : SurfaceWindow
         else _appBar.Reserve(_monitor.Bounds, (int)MathF.Round(RestHeight * Scale), bottom: true);
     }
 
+    /// <summary>Tanı: yeri bırakıp yeniden ister.</summary>
+    public void ResetReservation()
+    {
+        _appBar.Release();
+        Reserve();
+    }
+
     public bool Magnify { get => _magnify; set { _magnify = value; Layout(); } }
 
     public bool AutoHide
