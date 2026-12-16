@@ -24,11 +24,11 @@ internal static class Program
 #endif
 
         if (args is [("--spotlight" or "--apps" or "--notifications"
-                or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test") and var command])
+                or "--mission" or "--cc" or "--network" or "--volume" or "--volume-up" or "--volume-down" or "--banner-test" or "--stage") and var command])
             return SendCommand(command switch
             {
                 "--apps" => 2, "--notifications" => 3,
-                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, _ => 1,
+                "--mission" => 7, "--cc" => 8, "--network" => 9, "--volume" => 10, "--volume-up" => 11, "--volume-down" => 12, "--banner-test" => 13, "--stage" => Stage.StageManagerController.Command, _ => 1,
             });
 
         // Mağaza uygulamasının (Claude) içinden açıldıysa ayarlar paketin gizli kopyasına yazılırdı: dışarıda yeniden aç.
@@ -47,6 +47,7 @@ internal static class Program
 
         TaskbarOriginalState original = taskbar.ReadCurrent() with { OwnerPid = Environment.ProcessId };
         marker.Write(original);
+        RestoreStageWindows(); // önceki kabuk da bekçisi de öldüyse ekran dışında pencere kalmasın
         StartWatchdog();
         taskbar.HideAll();
 
@@ -80,6 +81,7 @@ internal static class Program
             using var banners = new Hud.BannerController(host, menuBars, services.Notifications, DataDir);
             hotkeys.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
+            using var stage = new Stage.StageManagerController(host, menuBars, dock);
             using var hotCorners = new MenuBar.HotCornerController(host, menuBars);
             using var gallery = args.Contains("--gallery") ? new Dev.GalleryWindow(host) : null;
             host.Run();
@@ -128,8 +130,21 @@ internal static class Program
             new TaskbarController().RestoreAll();
             marker.Clear();
             Services.TrayService.BroadcastTaskbarCreated(); // tepsi penceremiz öldü: simgeler Explorer'a geri eklensin
+            RestoreStageWindows(); // Sahne Yöneticisi'nin ekran dışına taşıdığı pencereler
         }
         return 0;
+    }
+
+    /// <summary>Sahne Yöneticisi'nin kaydındaki pencereleri eski yerine koyar (çökme sonrası); kaydı siler.</summary>
+    private static void RestoreStageWindows()
+    {
+        try
+        {
+            var store = new Core.Stage.StageRecordStore(DataDir);
+            Stage.WindowMover.RestoreAll(store.Load());
+            store.Save([]);
+        }
+        catch (Exception) { } // geri koyma kabuğu/bekçiyi durdurmamalı
     }
 
     /// <summary>Çalışan kabuğa komut gönderir (kısayol tuşu yerine; ör. başka bir araçtan Spotlight'ı açmak).</summary>

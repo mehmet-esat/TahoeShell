@@ -50,7 +50,7 @@ internal sealed class MissionControlController : IDisposable
         var wins = new List<nint>();
         foreach (var g in _dock.Tracker.Groups)
             foreach (var h in g.Windows)
-                if (!WindowTracker.IsIconic(h) && MonitorFromWindow(h, 2) == monitor.Handle) wins.Add(h);
+                if (!WindowTracker.IsIconic(h) && !Stage.StageManagerController.IsHidden(h) && MonitorFromWindow(h, 2) == monitor.Handle) wins.Add(h);
         _window = new MissionControlWindow(_host, monitor, wins, _bars.Foreground.Foreground);
     }
 
