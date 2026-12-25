@@ -59,6 +59,37 @@ public class PhoneTests
     }
 
     [Fact]
+    public void Panel_shows_running_then_next_in_line_then_ended()
+    {
+        void File(string id, string state) => _feed.Apply($$"""{"ev":"file","xfer":"{{id}}","dir":"out","name":"a","state":"{{state}}","done":0}""");
+        File("old", "done");
+        for (int i = 0; i < 6; i++) File("t" + i, "waiting");
+        File("t0", "active");
+
+        Assert.Equal(["t0", "t1", "t2", "t3"], _feed.Shown.Select(t => t.Id));
+        Assert.Equal(6, _feed.Transfers.Count(t => !t.Ended));
+
+        for (int i = 0; i < 6; i++) File("t" + i, "failed");
+        Assert.Equal(4, _feed.Transfers.Count);
+        _feed.Forget(_feed.Transfers[0].Id);
+        Assert.Equal(3, _feed.Shown.Count);
+    }
+
+    [Fact]
+    public void Problem_ends_with_the_state_but_the_unpair_warning_stays()
+    {
+        _feed.Apply("""{"id":1,"ok":false,"error":"offline"}""");
+        _feed.Apply(Connected);
+        Assert.Null(_feed.Problem);
+
+        _feed.Apply("""{"id":2,"ok":true,"told":false}""");
+        _feed.Apply("""{"ev":"state","state":"unpaired"}""");
+        Assert.Equal("Eşleşmeyi telefondan da kaldırın", PhoneText.Problem(_feed.Problem));
+        _feed.Apply("""{"id":3,"ok":true}""");
+        Assert.Null(_feed.Problem);
+    }
+
+    [Fact]
     public void Qr_lives_only_while_pairing()
     {
         _feed.Apply("""{"ev":"state","state":"pairing"}""");

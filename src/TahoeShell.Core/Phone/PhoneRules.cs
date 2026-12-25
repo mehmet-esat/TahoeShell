@@ -60,7 +60,7 @@ public static class PhoneText
         "connected" when f.Battery is { } b => $"Bağlı, pil %{b}" + (f.Charging ? ", şarj oluyor" : ""),
         "connected" => "Bağlı",
         "searching" => "Aranıyor",
-        "needs-repair" => "Telefon bu bilgisayarı tanımıyor, yeniden eşleştirin",
+        "needs-repair" => "Yeniden eşleştirmek gerekiyor",
         "version" => f.Outdated == "phone" ? "Telefondaki Köprü'yü güncelleyin" : "Bilgisayardaki Köprü'yü güncelleyin",
         _ => "Bağlı değil",
     };
@@ -84,6 +84,7 @@ public static class PhoneText
     {
         null => null,
         "offline" => "Telefon bağlı değil",
+        "not-told" => "Eşleşmeyi telefondan da kaldırın",
         "no-file" => "Dosya bulunamadı",
         "folder" => "Klasör gönderilemiyor, içindeki dosyaları seçin",
         _ => "İşlem yapılamadı",

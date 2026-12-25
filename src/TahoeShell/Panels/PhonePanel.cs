@@ -21,7 +21,7 @@ internal sealed class PhonePanel : PanelStack
     private readonly Action? _onBack;
     private readonly List<(string Id, ListRow Row)> _transferRows = [];
     private string _built = "";
-    private bool _confirmUnpair;
+    private string? _confirming;
 
     public PhonePanel(ShellHost host, PhoneService phone, PanelContext ctx, Action? onBack = null) : base(host)
     {
@@ -36,7 +36,8 @@ internal sealed class PhonePanel : PanelStack
 
     /// <summary>Bu değişmedikçe satırlar yerinde kalır, yalnızca yazıları yenilenir (ilerleme saniyede birkaç kez gelir).</summary>
     private string Structure() => string.Join('|', Feed.Running, _phone.CanStartAgent, Feed.State, Feed.Phone, Feed.Ringing, Feed.Problem,
-        Feed.Qr is { } qr ? string.Concat(qr).GetHashCode() : 0, _confirmUnpair, string.Join(',', Feed.Transfers.Select(t => t.Id + t.State)));
+        Feed.Qr is { } qr ? string.Concat(qr).GetHashCode() : 0, _confirming,
+        Feed.Transfers.Count - Feed.Shown.Count, string.Join(',', Feed.Shown.Select(t => t.Id + t.State)));
 
     private void Build()
     {
@@ -88,21 +89,28 @@ internal sealed class PhonePanel : PanelStack
             });
         }
         if (Feed.Transfers.Count > 0) Add(new SectionLabel(Host, "Aktarımlar"));
-        foreach (var t in Feed.Transfers)
+        var shown = Feed.Shown;
+        foreach (var t in shown)
         {
             var row = new ListRow(Host, null, t.Name, Describe(t), onClick: ActionOf(t));
             _transferRows.Add((t.Id, row));
             Add(row);
         }
+        if (Feed.Transfers.Count > shown.Count) Add(new ListRow(Host, null, $"{Feed.Transfers.Count - shown.Count} aktarım daha") { Dim = true });
         Add(new SeparatorLine(Host));
-        Add(new ListRow(Host, null, "Yeniden Eşleştir…", onClick: _phone.Pair));
-        Add(new ListRow(Host, null, _confirmUnpair ? "Kaldırmak için yeniden tıklayın" : "Eşleşmeyi Kaldır", onClick: () =>
+        AddConfirmed("Yeniden Eşleştir…", "Bağlantı kesilecek, yeniden tıklayın", _phone.Pair);
+        AddConfirmed("Eşleşmeyi Kaldır", "Kaldırmak için yeniden tıklayın", _phone.Unpair);
+    }
+
+    /// <summary>İlk tıklamada sorar, ikincide yapar.</summary>
+    private void AddConfirmed(string title, string question, Action action) =>
+        Add(new ListRow(Host, null, _confirming == title ? question : title, onClick: () =>
         {
-            if (_confirmUnpair) _phone.Unpair();
-            _confirmUnpair = !_confirmUnpair;
+            bool confirmed = _confirming == title;
+            _confirming = confirmed ? null : title;
+            if (confirmed) action();
             OnChanged();
         }));
-    }
 
     private ListRow? _status;
 

@@ -20,6 +20,7 @@ internal sealed class PhoneService : IDisposable
 
     private readonly ShellHost _host;
     private readonly PhoneEndpoint _endpoint;
+    private readonly bool _trial;
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _writing = new(1);
     private NamedPipeClientStream? _pipe;
@@ -30,8 +31,9 @@ internal sealed class PhoneService : IDisposable
     public PhoneService(ShellHost host)
     {
         _host = host;
-        _endpoint = PhoneEndpoint.Of(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            Environment.GetEnvironmentVariable("KOPRU_DIR"));
+        string? overridden = Environment.GetEnvironmentVariable("KOPRU_DIR");
+        _trial = !string.IsNullOrEmpty(overridden);
+        _endpoint = PhoneEndpoint.Of(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), overridden);
         _ = Installed;
     }
 
@@ -41,18 +43,25 @@ internal sealed class PhoneService : IDisposable
     /// <summary>Kullanıcının görmesi gereken yeni bir telefon bildirimi.</summary>
     public event Action<PhoneNotification>? Arrived;
 
-    /// <summary>Köprü bu bilgisayarda var mı; kabuk çalışırken kurulduysa da görülür.</summary>
+    /// <summary>
+    /// Köprü bu bilgisayarda var mı; kabuk çalışırken kurulup kaldırılması da görülür. Klasöre bakılmaz, kaldırınca
+    /// eşleşme orada kalıyor.
+    /// </summary>
     public bool Installed
     {
         get
         {
-            if (_started) return true;
-            if (!Directory.Exists(_endpoint.Directory)) return false;
-            _started = true;
-            _ = Task.Run(RunAsync);
+            if (!Present) return false;
+            if (!_started)
+            {
+                _started = true;
+                _ = Task.Run(RunAsync);
+            }
             return true;
         }
     }
+
+    private bool Present => _trial || CanStartAgent;
 
     public bool CanStartAgent => File.Exists(_endpoint.AgentPath);
 
@@ -67,7 +76,12 @@ internal sealed class PhoneService : IDisposable
     public void Unpair() => Write(PhoneRequests.Simple(NextId, "unpair"));
     public void Ring(bool on) => Write(PhoneRequests.Ring(NextId, on));
     public void CancelTransfer(string id) => Write(PhoneRequests.Transfer(NextId, "file.cancel", id));
-    public void RetryTransfer(string id) => Write(PhoneRequests.Transfer(NextId, "file.retry", id));
+    public void RetryTransfer(string id)
+    {
+        Write(PhoneRequests.Transfer(NextId, "file.retry", id));
+        Feed.Forget(id);
+        Changed?.Invoke();
+    }
     public void Dismiss(string key) => Write(PhoneRequests.Dismiss(NextId, key));
     public void ClearNotifications() => Write(PhoneRequests.Simple(NextId, "notif.clear"));
 
@@ -125,7 +139,7 @@ internal sealed class PhoneService : IDisposable
     {
         while (!_stop.IsCancellationRequested)
         {
-            try
+            if (Present) try
             {
                 await using var pipe = new NamedPipeClientStream(".", _endpoint.PipeName, PipeDirection.InOut,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);

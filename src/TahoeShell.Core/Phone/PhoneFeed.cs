@@ -21,6 +21,7 @@ public readonly record struct PhoneChange(bool Any, PhoneNotification? Arrived =
 /// </summary>
 public sealed class PhoneFeed
 {
+    /// <summary>Panele sığan aktarım sayısı.</summary>
     private const int MaxTransfers = 4;
 
     private readonly List<PhoneTransfer> _transfers = [];
@@ -41,11 +42,25 @@ public sealed class PhoneFeed
     /// <summary>Eşleştirme kodunun satırları ("1" koyu), yalnızca eşleştirme sürerken.</summary>
     public IReadOnlyList<string>? Qr { get; private set; }
 
-    /// <summary>Son isteğin hata kodu; başarılı istekte silinir.</summary>
+    /// <summary>
+    /// Son isteğin hata kodu, ya da "not-told": eşleşme kaldırıldı ama telefonun haberi yok. Başarılı istekte silinir.
+    /// </summary>
     public string? Problem { get; private set; }
 
-    /// <summary>En yenisi üstte.</summary>
+    /// <summary>En yenisi üstte. Bekleyenlerin hepsi burada; panel yalnızca <see cref="Shown"/> kadarını gösterir.</summary>
     public IReadOnlyList<PhoneTransfer> Transfers => _transfers;
+
+    /// <summary>Önce sürenler, sonra sırası yakın olanlar, sonra bitenler.</summary>
+    public IReadOnlyList<PhoneTransfer> Shown =>
+    [
+        .. _transfers.Where(t => t.State == "active")
+            .Concat(_transfers.Where(t => t.State == "waiting").Reverse())
+            .Concat(_transfers.Where(t => t.Ended))
+            .Take(MaxTransfers),
+    ];
+
+    /// <summary>Yeniden gönderilen aktarımın eskisi: yenisi ayrı bir kimlikle gelir, eskisi için olay gelmez.</summary>
+    public void Forget(string transfer) => _transfers.RemoveAll(t => t.Id == transfer);
 
     /// <summary>En yenisi üstte.</summary>
     public IReadOnlyList<PhoneNotification> Notifications => _notifications;
@@ -70,7 +85,8 @@ public sealed class PhoneFeed
             {
                 case null:
                     if (!o.TryGetProperty("ok", out var ok)) return default;
-                    string? problem = ok.ValueKind == JsonValueKind.True ? null : Text(o, "error") ?? "failed";
+                    string? problem = ok.ValueKind != JsonValueKind.True ? Text(o, "error") ?? "failed"
+                        : o.TryGetProperty("told", out var told) && told.ValueKind == JsonValueKind.False ? "not-told" : null;
                     bool changed = problem != Problem;
                     Problem = problem;
                     return new(changed);
@@ -115,6 +131,8 @@ public sealed class PhoneFeed
 
     private void SetState(string state, string? phone, int? battery, bool charging, string? outdated)
     {
+        // Durum değişince eski hata geçersizdir ("telefon bağlı değil"); eşleşme uyarısı, yanıttan sonra gelen durumla silinmesin.
+        if (state != State && Problem != "not-told") Problem = null;
         (State, Phone, Battery, Charging, Outdated) = (state, phone, battery, charging, outdated);
         if (state != "pairing") Qr = null;
         if (Connected) return;
