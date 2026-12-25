@@ -16,6 +16,8 @@ internal sealed class PhoneService : IDisposable
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
+    private const int MaxPathsPerRequest = 50; // Köprü'de istek satırı en çok 64 KB
+
     private readonly ShellHost _host;
     private readonly PhoneEndpoint _endpoint;
     private readonly CancellationTokenSource _stop = new();
@@ -77,7 +79,7 @@ internal sealed class PhoneService : IDisposable
         {
             try
             {
-                if (Pick() is { Count: > 0 } paths) Write(PhoneRequests.Send(NextId, paths));
+                foreach (var paths in Pick().Chunk(MaxPathsPerRequest)) Write(PhoneRequests.Send(NextId, paths));
             }
             catch (Exception e) { _host.LogError(e); }
             finally { Volatile.Write(ref _picking, 0); }
