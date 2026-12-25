@@ -134,4 +134,20 @@ public class KnownAppsTests
             Assert.NotEmpty(KnownApps.For(id)!.Paths);
         Assert.Null(KnownApps.For("notepad.exe"));
     }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\WindowsApps\Claude_20.3155.1.0_x64__pzs8sxrjxfjjc\app\claude.exe", "Claude_pzs8sxrjxfjjc", @"app\claude.exe")]
+    [InlineData(@"D:\windowsapps\TradingView.Desktop_3.5.1.8500_x64__n534cwy3pjxzj\TradingView.exe", "TradingView.Desktop_n534cwy3pjxzj", "TradingView.exe")]
+    public void Store_path_splits_into_family_and_relative_exe(string path, string family, string relative)
+    {
+        // Sürüm numarası her güncellemede değişir: kalıcı olan aile adı ve paket içindeki yol.
+        Assert.Equal(new StorePath(family, relative), StorePath.Parse(path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Users\x\.local\bin\claude.exe")]
+    [InlineData(@"C:\Users\x\AppData\Local\Microsoft\WindowsApps\python.exe")]
+    [InlineData(@"C:\Program Files\WindowsApps\Claude_20.3155.1.0_x64__pzs8sxrjxfjjc")]
+    [InlineData("claude.exe")]
+    public void Other_paths_are_not_store_paths(string path) => Assert.Null(StorePath.Parse(path));
 }

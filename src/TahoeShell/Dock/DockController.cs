@@ -181,7 +181,16 @@ internal sealed unsafe partial class DockController : IDisposable
         if (Group(id) is { } g && Path.GetFileName(g.ExePath).Equals(id, StringComparison.OrdinalIgnoreCase)) return g.ExePath;
         var pinned = _host.Config.PinnedApps.FirstOrDefault(p => DockItems.IdFor(p) == id);
         if (pinned != null && Path.IsPathRooted(pinned) && File.Exists(pinned)) return pinned;
-        if (_host.Config.AppPaths.TryGetValue(id, out var seen) && File.Exists(seen)) return seen;
+        if (_host.Config.AppPaths.TryGetValue(id, out var seen))
+        {
+            if (File.Exists(seen)) return seen;
+            if (CurrentStorePath(seen) is { } updated)
+            {
+                _host.Config.AppPaths[id] = updated;
+                Save();
+                return updated;
+            }
+        }
         if (KnownApps.For(id)?.Paths.FirstOrDefault(File.Exists) is { } known) return known;
         if (DockItems.IsUri(id)) return null;
         foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
@@ -193,6 +202,25 @@ internal sealed unsafe partial class DockController : IDisposable
             }
             catch (Exception) { }
         }
+        return null;
+    }
+
+    /// <summary>
+    /// Güncellenen Mağaza uygulamasının yeni sürümdeki exe'si. Bulunmazsa başlatma çıplak exe adına düşüyordu:
+    /// claude.exe PATH'teki terminal sürümünü açıyor, chatgpt.exe hiç açılmıyordu.
+    /// </summary>
+    private string? CurrentStorePath(string oldPath)
+    {
+        if (StorePath.Parse(oldPath) is not { } store) return null;
+        try
+        {
+            foreach (var pkg in new Windows.Management.Deployment.PackageManager().FindPackagesForUser(string.Empty, store.FamilyName))
+            {
+                string path = Path.Combine(pkg.InstalledPath, store.Relative);
+                if (File.Exists(path)) return path;
+            }
+        }
+        catch (Exception e) { _host.LogError(e); }
         return null;
     }
 

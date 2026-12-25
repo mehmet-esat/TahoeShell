@@ -230,3 +230,24 @@ public static class KnownApps
         };
     }
 }
+
+/// <summary>
+/// Mağaza (paketli) uygulamasının exe yolu. Paket klasörünün adında sürüm var, uygulama güncellenince yol ölür;
+/// değişmeyen aile adı ve paket içindeki yoldur.
+/// </summary>
+public sealed record StorePath(string FamilyName, string Relative)
+{
+    private const string Root = @"\WindowsApps\";
+
+    /// <summary>…\WindowsApps\Ad_Sürüm_Mimari_Kaynak_Yayıncı\x.exe; paketli yol değilse null.</summary>
+    public static StorePath? Parse(string path)
+    {
+        int i = path.IndexOf(Root, StringComparison.OrdinalIgnoreCase);
+        if (i < 0) return null;
+        string rest = path[(i + Root.Length)..];
+        int slash = rest.IndexOf('\\');
+        if (slash < 0 || slash == rest.Length - 1) return null;
+        string[] parts = rest[..slash].Split('_');
+        return parts.Length == 5 ? new StorePath($"{parts[0]}_{parts[4]}", rest[(slash + 1)..]) : null;
+    }
+}
