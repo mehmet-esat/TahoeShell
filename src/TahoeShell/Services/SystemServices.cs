@@ -44,10 +44,15 @@ internal sealed class SystemServices : IDisposable
         }
     }
 
+    private PhoneService? _phone;
+
+    /// <summary>Köprü ile bağlı telefon.</summary>
+    public PhoneService Phone => _phone ??= new PhoneService(host);
+
     private MediaService? _media;
 
     /// <summary>Windows bildirimleri (bildirim merkezi açılınca okunur).</summary>
-    public NotificationService Notifications => _notifications ??= new NotificationService(host);
+    public NotificationService Notifications => _notifications ??= new NotificationService(host, Phone);
     private NotificationService? _notifications;
 
     public MediaService Media => _media ??= new MediaService(host);
@@ -87,6 +92,7 @@ internal sealed class SystemServices : IDisposable
 
     public void Dispose()
     {
+        _phone?.Dispose();
         _bluetooth?.Dispose();
         _media?.Dispose();
         Brightness?.Dispose();

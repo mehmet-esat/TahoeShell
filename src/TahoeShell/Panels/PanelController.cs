@@ -31,6 +31,7 @@ internal sealed class PanelController : IDisposable
         bars.BarsRebuilding += CloseForRebuild;
         bars.BarsRebuilt += Subscribe;
         if (services.Network is { } net) net.Changed += UpdateNetworkGlyph;
+        services.Phone.Changed += UpdatePhoneGlyph;
         Subscribe();
         // "TahoeShell.exe --notifications": etkin menü çubuğunda bildirim merkezi.
         host.CommandReceived += code =>
@@ -62,6 +63,15 @@ internal sealed class PanelController : IDisposable
             bar.ItemWheel += OnItemWheel;
         }
         UpdateNetworkGlyph();
+        UpdatePhoneGlyph();
+    }
+
+    /// <summary>Menü çubuğundaki telefon simgesi: pil düzeyi; telefon bağlı değilken simge yok.</summary>
+    private void UpdatePhoneGlyph()
+    {
+        var feed = _services.Phone.Feed;
+        var glyph = feed.Connected ? Glyphs.PhoneBattery(feed.Battery, feed.Charging) : null;
+        foreach (var bar in _bars.Bars) bar.SetPhoneGlyph(glyph);
     }
 
     private static PanelKind? KindOf(string id) => id switch
@@ -70,6 +80,7 @@ internal sealed class PanelController : IDisposable
         "volume" => PanelKind.Volume,
         "cc" => PanelKind.ControlCenter,
         "clock" => PanelKind.Notifications,
+        "phone" => PanelKind.Phone,
         _ => null,
     };
 
@@ -78,6 +89,7 @@ internal sealed class PanelController : IDisposable
         PanelKind.Network => "network",
         PanelKind.Volume => "volume",
         PanelKind.Notifications => "clock",
+        PanelKind.Phone => "phone",
         _ => "cc",
     };
 
@@ -117,6 +129,7 @@ internal sealed class PanelController : IDisposable
             PanelKind.Network when _services.Network is { } net => PanelWindow.Open(_host, place, ctx => new NetworkPanel(_host, net, ctx)),
             PanelKind.ControlCenter => new ControlCenter.ControlCenterWindow(_host, place, _services),
             PanelKind.Notifications => new NotificationCenterWindow(_host, place, _services.Notifications),
+            PanelKind.Phone => PanelWindow.Open(_host, place, ctx => new PhonePanel(_host, _services.Phone, ctx)),
             _ => PanelWindow.Open(_host, place, ctx => Unavailable(ctx, kind)),
         };
         if (window.IsClosed) return; // odak alamadı
@@ -152,6 +165,7 @@ internal sealed class PanelController : IDisposable
         _bars.BarsRebuilt -= Subscribe;
         _bars.BarsRebuilding -= CloseForRebuild;
         if (_services.Network is { } net) net.Changed -= UpdateNetworkGlyph;
+        _services.Phone.Changed -= UpdatePhoneGlyph;
         PanelWindow.CloseAll(restoreFocus: false);
     }
 }

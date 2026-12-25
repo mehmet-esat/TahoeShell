@@ -38,6 +38,7 @@ internal sealed class BannerController : IDisposable
         _suppressor = new BannerSuppressor(dataDir, host.LogError);
         _suppressor.SuppressAll();
         service.Changed += OnChanged;
+        service.PhoneArrived += Show;
         _poll = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _poll.Interval = TimeSpan.FromMilliseconds(1500);
         _poll.Tick += (_, _) => service.Refresh();
@@ -51,8 +52,8 @@ internal sealed class BannerController : IDisposable
     private void OnChanged()
     {
         if (!_service.Loaded) return;
-        var fresh = _service.Items.Where(i => !_seen.Contains(i.Id)).ToList();
-        foreach (var i in _service.Items) _seen.Add(i.Id);
+        var fresh = _service.Items.Where(i => i.PhoneKey is null && !_seen.Contains(i.Id)).ToList(); // telefonunkiler PhoneArrived ile gelir
+        foreach (var i in fresh) _seen.Add(i.Id);
         if (!_primed) { _primed = true; return; } // açılışta var olanlar yeni sayılmaz
         foreach (var n in fresh)
             if (n.Aumid is { Length: > 0 } aumid) _suppressor.Suppress(aumid); // bu uygulamanın sonraki Windows balonları kapalı
@@ -74,7 +75,7 @@ internal sealed class BannerController : IDisposable
 
     private void Open(NotificationItem n)
     {
-        if (n.Id != 0) _service.Remove(n.Id);
+        if (n.Id != 0) _service.Remove(n); // telefon bildirimi burada açılamaz, bu yüzden silinmez de
         if (n.Aumid is { Length: > 0 } aumid)
         {
             try { Process.Start(new ProcessStartInfo(@"shell:AppsFolder\" + aumid) { UseShellExecute = true })?.Dispose(); }
@@ -86,6 +87,7 @@ internal sealed class BannerController : IDisposable
     {
         _poll.Stop();
         _service.Changed -= OnChanged;
+        _service.PhoneArrived -= Show;
         _window?.Dispose();
         _suppressor.RestoreAll();
     }

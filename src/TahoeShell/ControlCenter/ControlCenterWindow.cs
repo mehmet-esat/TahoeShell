@@ -62,6 +62,8 @@ internal sealed class ControlCenterWindow : PanelWindow
             case CcView.Bluetooth when _services.Bluetooth is { } bt:
                 // Bluetooth ayrıntısının başlığında radyo anahtarı da var; başlığı panel kendisi kurar.
                 return new GlassBox(Host, new BluetoothPanel(Host, bt, Context, Back));
+            case CcView.Phone:
+                return new GlassBox(Host, new PhonePanel(Host, _services.Phone, Context, Back));
             case CcView.Output when _services.Audio is { } audio:
                 stack.Add(new SwitchHeader(Host, "Ses", onBack: Back));
                 stack.Add(new SoundPanel(Host, audio, Context, asDetail: true));
@@ -100,9 +102,13 @@ internal sealed class ControlCenterMain : PanelElement
         // cihazlar orada); uçak modu dairesi doğrudan aç/kapa.
         _bluetooth = new CircleTile(host, Glyphs.Bluetooth, false, () => window.ShowView(CcView.Bluetooth));
         // Tahoe fotoğrafındaki düzen (kullanıcı isteği 2026-11-14: birebir). Windows karşılıkları:
-        // AirDrop → Yakındaki paylaşım ayarı, Stage Manager → Mission Control, Ekran Yansıtma → Yansıt (Win+K),
+        // AirDrop → telefon paneli (Köprü kurulu değilse yakındaki paylaşım ayarı), Stage Manager → Mission Control, Ekran Yansıtma → Yansıt (Win+K),
         // alt sıra mavi daireler: karanlık mod, Hesap Makinesi, Saat (zamanlayıcı), ekran görüntüsü.
-        _airDrop = new CircleTile(host, Glyphs.AirDrop, true, () => window.Context.OpenUri("ms-settings:crossdevice"));
+        _airDrop = new CircleTile(host, Glyphs.AirDrop, true, () =>
+        {
+            if (services.Phone.Installed) window.ShowView(CcView.Phone);
+            else window.Context.OpenUri("ms-settings:crossdevice");
+        });
         _stage = new CircleTile(host, Glyphs.StageManager, false, () => { window.Context.Close(); host.RaiseCommand(7); });
         _mirror = new CircleTile(host, Glyphs.ScreenMirroring, false, () => { window.Context.Close(); SystemToggles.Cast(host.LogError); });
         _dark = new CircleTile(host, Glyphs.DarkMode, false,

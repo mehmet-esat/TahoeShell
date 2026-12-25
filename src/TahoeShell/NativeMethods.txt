@@ -178,3 +178,6 @@ GetCursorPos
 PeekMessage
 PostThreadMessage
 GetTickCount
+GetOpenFileName
+OPENFILENAMEW
+OPEN_FILENAME_FLAGS

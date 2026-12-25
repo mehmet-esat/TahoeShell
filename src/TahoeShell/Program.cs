@@ -21,6 +21,7 @@ internal static class Program
             return Dev.Spike1c.Run(spikeMode, DataDir);
         if (args is ["--spike1b2", ..] spikeArgs)
             return Dev.Spike1b2.Run(spikeArgs.Length > 1 ? spikeArgs[1] : null, DataDir);
+        if (args is ["--phone", var view]) return Dev.PhoneTrial.Run(view, DataDir);
 #endif
 
         if (args is [("--spotlight" or "--apps" or "--notifications"

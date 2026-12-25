@@ -54,6 +54,18 @@ internal static class Glyphs
     public static readonly Glyph Keyboard = Square("""<path fill="{c}" fill-rule="evenodd" d="M2 6h20v12H2zm3 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/>""");
     public static readonly Glyph Mouse = Square("""<path fill="{c}" fill-rule="evenodd" d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zM11 5h2v4h-2z"/>""");
     public static readonly Glyph Phone = Square("""<path fill="{c}" fill-rule="evenodd" d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v17A1.5 1.5 0 0 1 17 22H7a1.5 1.5 0 0 1-1.5-1.5v-17A1.5 1.5 0 0 1 7 2zm3 16.5h4v1.5h-4z"/>""");
+
+    /// <summary>Menü çubuğundaki telefon: içi pil düzeyi kadar dolu, şarjda şimşekli. Aynı düzey için aynı metin (kayıt eşitliği).</summary>
+    public static Glyph PhoneBattery(int? percent, bool charging)
+    {
+        int step = percent is { } p ? TahoeShell.Core.Phone.PhoneDrawing.BatteryStep(p) : 0;
+        double h = step * 1.4;
+        string y = (19 - h).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture), hs = h.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        string body = $$"""<rect x="5.5" y="2" width="13" height="20" rx="3" fill="none" stroke="{c}" stroke-width="1.8"/><rect x="8" y="{{y}}" width="8" height="{{hs}}" rx="1" fill="{c}"/>""";
+        if (charging) body += """<path fill="{c}" d="M23.2 7.5h-2.6L19.8 13h1.7l-.7 4.5 3.2-6h-1.7z"/>""";
+        return new($"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 0 22 24">{body}</svg>""", 14.7f, 16);
+    }
+
     public static readonly Glyph Bluetooth = Square("""<path d="M7 7l10 10-5 5V2l5 5L7 17" fill="none" stroke="{c}" stroke-width="2.2"/>""");
     public static readonly Glyph Airplane = Square("""<path fill="{c}" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>""");
     public static readonly Glyph Moon = Square("""<path fill="{c}" d="M20 15.5A8.5 8.5 0 0 1 8.5 4a8.5 8.5 0 1 0 11.5 11.5z"/>""");

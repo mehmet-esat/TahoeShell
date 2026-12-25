@@ -63,11 +63,11 @@ internal sealed class NcMain : PanelElement
         if (!_service.Allowed)
             _children.Add(new InfoCard(Host, "Bildirimlere erişim kapalı", "Ayarlar › Gizlilik › Bildirimler'den izin verin.",
                 () => _ctx.OpenUri("ms-settings:privacy-notifications")));
-        else if (items.Count > 0)
+        if (items.Count > 0)
         {
             _children.Add(new NcHeader(Host, "Bildirimler", items.Count > 1 ? "Temizle" : null, _service.Clear));
             foreach (var n in items.Take((int)MaxCards))
-                _children.Add(new NotificationCard(Host, n, open: () => OpenApp(n), dismiss: () => _service.Remove(n.Id)));
+                _children.Add(new NotificationCard(Host, n, open: () => OpenApp(n), dismiss: () => _service.Remove(n)));
         }
         _children.Add(new CalendarTile(Host));
         foreach (var c in _children) Visual.Children.InsertAtTop(c.Visual);
@@ -75,7 +75,8 @@ internal sealed class NcMain : PanelElement
 
     private void OpenApp(NotificationItem n)
     {
-        _service.Remove(n.Id);
+        if (n.PhoneKey != null) return; // uygulaması telefonda: açılacak bir şey yok, bildirim kalır
+        _service.Remove(n);
         if (n.Aumid is { Length: > 0 } aumid)
         {
             try { Process.Start(new ProcessStartInfo(@"shell:AppsFolder\" + aumid) { UseShellExecute = true })?.Dispose(); }

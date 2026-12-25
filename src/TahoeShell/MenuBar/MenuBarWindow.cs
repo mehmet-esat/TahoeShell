@@ -96,6 +96,8 @@ internal sealed class MenuBarWindow : SurfaceWindow
         foreach (var title in MenuTitles) AddText(_left, title, title, FontWeight.Regular);
 
         // Sağ
+        _phone = new IconVisual(host, Glyphs.PhoneBattery(null, false), default);
+        AddIcon(_right, "phone", _phone, recolor: true);
         _network = new IconVisual(host, Glyphs.Ethernet, default);
         AddIcon(_right, "network", _network, recolor: true);
         AddIcon(_right, "volume", new IconVisual(host, Glyphs.Volume, default), recolor: true);
@@ -154,13 +156,13 @@ internal sealed class MenuBarWindow : SurfaceWindow
     {
         float s = Scale;
         var left = _left.Select(e => new BarItem(e.Id, e.SizeDip().X)).ToList();
-        var right = _right.Select(e => new BarItem(e.Id, e.SizeDip().X)).ToList();
+        var right = _right.Where(e => _phoneShown || e.Id != "phone").Select(e => new BarItem(e.Id, e.SizeDip().X)).ToList();
         var result = MenuBarLayout.Arrange(left, right, Monitor.Bounds.Width / s);
 
         _hitDip.Clear();
         foreach (var e in _left.Concat(_right))
         {
-            bool visible = !result.Hidden.Contains(e.Id);
+            bool visible = result.X.ContainsKey(e.Id);
             e.Visual.IsVisible = visible;
             if (!visible) continue;
             float x = result.X[e.Id];
@@ -374,6 +376,18 @@ internal sealed class MenuBarWindow : SurfaceWindow
     {
         if (_network.Glyph == glyph) return;
         _network.Glyph = glyph;
+        Layout();
+    }
+
+    private IconVisual _phone = null!;
+    private bool _phoneShown;
+
+    /// <summary>Bağlı telefonun pili; null ise simge görünmez.</summary>
+    public void SetPhoneGlyph(Glyphs.Glyph? glyph)
+    {
+        if (_phoneShown == (glyph != null) && (glyph is null || _phone.Glyph == glyph)) return;
+        _phoneShown = glyph != null;
+        if (glyph != null) _phone.Glyph = glyph;
         Layout();
     }
 
