@@ -97,20 +97,30 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     private readonly Dictionary<int, Action> _hotkeys = [];
     private int _nextHotkeyId = 100;
 
+    private static readonly TimeSpan HotkeyRetry = TimeSpan.FromSeconds(5);
+
     /// <summary>
-    /// Genel kısayol tuşu (Spotlight: Alt+Boşluk). Başka bir program tuşu tutuyorsa false döner ve günlüğe yazılır.
+    /// Genel kısayol tuşu (Spotlight: Alt+Boşluk). Tuş doluysa günlüğe yazılır ve boşalana kadar yeniden denenir:
+    /// kabuk açılırken dolu olan Alt+Boşluk sonradan boşalıyor, tek denemede Spotlight kısayolsuz kalıyordu.
     /// </summary>
-    public bool RegisterHotKey(HOT_KEY_MODIFIERS mods, uint vk, Action action)
+    public void RegisterHotKey(HOT_KEY_MODIFIERS mods, uint vk, Action action)
     {
         int id = _nextHotkeyId++;
-        if (!PInvoke.RegisterHotKey(_messageWindow, id, mods | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vk))
-        {
-            LogError(new InvalidOperationException($"Kısayol alınamadı (değiştirici {mods}, tuş 0x{vk:X}); başka bir program kullanıyor olabilir."));
-            return false;
-        }
         _hotkeys[id] = action;
-        return true;
+        if (TryRegisterHotKey(id, mods, vk)) return;
+        LogError(new InvalidOperationException(
+            $"Kısayol alınamadı (değiştirici {mods}, tuş 0x{vk:X}, Win32 {Marshal.GetLastWin32Error()}); boşalana kadar denenecek."));
+        RetryHotKey(id, mods, vk);
     }
+
+    private bool TryRegisterHotKey(int id, HOT_KEY_MODIFIERS mods, uint vk) =>
+        PInvoke.RegisterHotKey(_messageWindow, id, mods | HOT_KEY_MODIFIERS.MOD_NOREPEAT, vk);
+
+    private void RetryHotKey(int id, HOT_KEY_MODIFIERS mods, uint vk) => After(HotkeyRetry, () =>
+    {
+        if (TryRegisterHotKey(id, mods, vk)) FsTrace.Write($"kısayol sonradan alındı ({mods}, 0x{vk:X})");
+        else RetryHotKey(id, mods, vk);
+    });
 
     public void Run()
     {
