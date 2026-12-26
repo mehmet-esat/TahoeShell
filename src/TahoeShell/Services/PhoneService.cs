@@ -8,15 +8,15 @@ using Windows.Win32.UI.Controls.Dialogs;
 namespace TahoeShell.Services;
 
 /// <summary>
-/// Köprü'nün (Apple-eco) arka plan programıyla konuşur: telefonun durumu, pili, bildirimleri ve dosya aktarımı.
-/// Ağ işini Köprü yapar, burada yalnızca adlandırılmış kanal var. Program çalışmıyorsa sessizce yeniden denenir.
-/// Köprü kurulu değilse hiçbir şey yapmaz. Durum ve olaylar UI iş parçacığında.
+/// Cıva'nın (Apple-eco) arka plan programıyla konuşur: telefonun durumu, pili, bildirimleri ve dosya aktarımı.
+/// Ağ işini Cıva yapar, burada yalnızca adlandırılmış kanal var. Program çalışmıyorsa sessizce yeniden denenir.
+/// Cıva kurulu değilse hiçbir şey yapmaz. Durum ve olaylar UI iş parçacığında.
 /// </summary>
 internal sealed class PhoneService : IDisposable
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
-    private const int MaxPathsPerRequest = 50; // Köprü'de istek satırı en çok 64 KB
+    private const int MaxPathsPerRequest = 50; // Cıva'da istek satırı en çok 64 KB
 
     private readonly ShellHost _host;
     private readonly PhoneEndpoint _endpoint;
@@ -44,7 +44,7 @@ internal sealed class PhoneService : IDisposable
     public event Action<PhoneNotification>? Arrived;
 
     /// <summary>
-    /// Köprü bu bilgisayarda var mı; kabuk çalışırken kurulup kaldırılması da görülür. Klasöre bakılmaz, kaldırınca
+    /// Cıva bu bilgisayarda var mı; kabuk çalışırken kurulup kaldırılması da görülür. Klasöre bakılmaz, kaldırınca
     /// eşleşme orada kalıyor.
     /// </summary>
     public bool Installed

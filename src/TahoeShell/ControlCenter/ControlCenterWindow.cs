@@ -102,7 +102,7 @@ internal sealed class ControlCenterMain : PanelElement
         // cihazlar orada); uçak modu dairesi doğrudan aç/kapa.
         _bluetooth = new CircleTile(host, Glyphs.Bluetooth, false, () => window.ShowView(CcView.Bluetooth));
         // Tahoe fotoğrafındaki düzen (kullanıcı isteği 2026-11-14: birebir). Windows karşılıkları:
-        // AirDrop → telefon paneli (Köprü kurulu değilse yakındaki paylaşım ayarı), Stage Manager → Mission Control, Ekran Yansıtma → Yansıt (Win+K),
+        // AirDrop → telefon paneli (Cıva kurulu değilse yakındaki paylaşım ayarı), Stage Manager → Mission Control, Ekran Yansıtma → Yansıt (Win+K),
         // alt sıra mavi daireler: karanlık mod, Hesap Makinesi, Saat (zamanlayıcı), ekran görüntüsü.
         _airDrop = new CircleTile(host, Glyphs.AirDrop, true, () =>
         {

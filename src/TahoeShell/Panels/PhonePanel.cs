@@ -58,7 +58,7 @@ internal sealed class PhonePanel : PanelStack
 
     private void BuildStopped()
     {
-        Add(new ListRow(Host, null, "Köprü çalışmıyor") { Dim = true });
+        Add(new ListRow(Host, null, "Cıva çalışmıyor") { Dim = true });
         if (_phone.CanStartAgent) Add(new ListRow(Host, Glyphs.Phone, "Başlat", onClick: _phone.StartAgent));
     }
 
@@ -67,7 +67,7 @@ internal sealed class PhonePanel : PanelStack
         if (Feed.Qr is { } rows)
         {
             Add(new QrCode(Host, rows));
-            Add(new ListRow(Host, null, "Telefonda Köprü'yü açıp kodu okutun") { Dim = true });
+            Add(new ListRow(Host, null, "Telefonda Cıva'yı açıp kodu okutun") { Dim = true });
         }
         // Eşleştirmeyi başka bir program başlattıysa kodu yalnızca o biliyor; istenince yenisi gelir.
         else Add(new ListRow(Host, Glyphs.Phone, "Kodu Göster", onClick: _phone.Pair));
