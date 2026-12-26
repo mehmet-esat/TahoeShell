@@ -73,9 +73,11 @@ internal static class PhoneTrial
         host.After(TimeSpan.FromMilliseconds(500), () => Show("Takvim", "Ekip toplantısı", "Bugün 10.00", 2, urgent: true));
         host.After(TimeSpan.FromMilliseconds(1000), () => Show("Mesajlar", "Ayşe Yılmaz", "Akşam geliyor musun?", 3));
         host.After(TimeSpan.FromMilliseconds(1500), () => Show("Mesajlar", "Ayşe Yılmaz", "Yer ayırtıyorum.", 3));
-        host.After(TimeSpan.FromMilliseconds(2000), () => window.Show(
-            new Core.Phone.PhoneCall("c", "Telefon", "Mehmet Demir", "0555 010 01 90", true, true),
-            _ => host.After(TimeSpan.FromMilliseconds(400), () => window.EndCall("c"))));
+        void Call(string name, string text) => window.Show(
+            new Core.Phone.PhoneCall("c", "Telefon", name, text, true, true),
+            _ => host.After(TimeSpan.FromMilliseconds(400), () => window.EndCall("c")));
+        host.After(TimeSpan.FromMilliseconds(2000), () => Call("0555 010 01 90", "Gelen arama"));
+        host.After(TimeSpan.FromMilliseconds(3000), () => Call("Mehmet Demir", "0555 010 01 90")); // ad sonradan gelir
         host.After(TimeSpan.FromSeconds(8), () => window.EndCall("c"));
         host.After(TimeSpan.FromSeconds(10), () => Environment.Exit(0));
     }

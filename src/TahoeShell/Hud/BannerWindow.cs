@@ -77,7 +77,17 @@ internal sealed class BannerWindow : SurfaceWindow
             }
     }
 
-    public void Show(PhoneCall call, Action<bool> act) => Put(CallGroup(call.Key), new CallCard(Host, call, act), sticky: true);
+    /// <summary>Aramayı gösterir; kartı zaten açıksa yerinde yeniler.</summary>
+    public void Show(PhoneCall call, Action<bool> act)
+    {
+        var card = new CallCard(Host, call, act);
+        if (_slots.TryGetValue(CallGroup(call.Key), out var slot))
+        {
+            SetCard(slot, card);
+            Arrange();
+        }
+        else Put(CallGroup(call.Key), card, sticky: true);
+    }
 
     public void EndCall(string key) => Close(CallGroup(key));
 

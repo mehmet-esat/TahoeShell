@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Win32;
 using TahoeShell.Core.Notifications;
+using TahoeShell.Core.Phone;
 using TahoeShell.Hosting;
 using TahoeShell.MenuBar;
 using TahoeShell.Monitors;
@@ -116,7 +117,7 @@ internal sealed class PhoneBanners : IDisposable
     private readonly ShellHost _host;
     private readonly PhoneService _phone;
     private readonly Func<BannerWindow?> _current, _window;
-    private readonly HashSet<string> _calls = [];
+    private readonly Dictionary<string, PhoneCall> _calls = []; // gösterilen hâlleri
     private bool _disposed;
 
     public PhoneBanners(ShellHost host, PhoneService phone, Func<BannerWindow?> current, Func<BannerWindow?> window)
@@ -129,11 +130,12 @@ internal sealed class PhoneBanners : IDisposable
     {
         if (_disposed) return;
         _current()?.CloseMissing(_phone.Feed.Notifications.Select(n => n.Key));
-        foreach (string key in _calls.Where(k => !Rings(k))) _host.After(Settle, () => End(key));
+        foreach (string key in _calls.Keys.Where(k => !Rings(k))) _host.After(Settle, () => End(key));
         foreach (var call in _phone.Feed.Calls)
         {
-            if (_calls.Contains(call.Key) || _window() is not { } window) continue;
-            _calls.Add(call.Key);
+            // Telefon önce numarayı, sonra adı verebiliyor: değişen aramanın kartı yerinde yenilenir.
+            if (_calls.GetValueOrDefault(call.Key) == call || _window() is not { } window) continue;
+            _calls[call.Key] = call;
             window.Show(call, answer => _phone.HandleCall(call.Key, answer));
         }
     }
