@@ -5,8 +5,8 @@ using System.Text.Json;
 
 namespace TahoeShell.Core.Phone;
 
-/// <summary>Cıva'nın veri klasörü ve kanalının adı.</summary>
-/// <remarks>Ad kuralı Cıva'dakiyle aynı: <c>KOPRU_DIR</c> başka bir klasör gösteriyorsa (denemeler) ada ek gelir.</remarks>
+/// <summary>Offer'ın veri klasörü ve kanalının adı.</summary>
+/// <remarks>Ad kuralı Offer'dakiyle aynı: <c>KOPRU_DIR</c> başka bir klasör gösteriyorsa (denemeler) ada ek gelir.</remarks>
 public sealed record PhoneEndpoint(string Directory, string PipeName)
 {
     public static PhoneEndpoint Of(string userProfile, string? overridden)
@@ -62,7 +62,7 @@ public static class PhoneText
         "connected" => "Bağlı",
         "searching" => "Aranıyor",
         "needs-repair" => "Yeniden eşleştirmek gerekiyor",
-        "version" => f.Outdated == "phone" ? "Telefondaki Cıva'yı güncelleyin" : "Bilgisayardaki Cıva'yı güncelleyin",
+        "version" => f.Outdated == "phone" ? "Telefondaki Offer'ı güncelleyin" : "Bilgisayardaki Offer'ı güncelleyin",
         _ => "Bağlı değil",
     };
 

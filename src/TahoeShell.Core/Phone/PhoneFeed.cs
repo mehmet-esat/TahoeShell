@@ -20,8 +20,8 @@ public sealed record PhoneTransfer(string Id, bool Incoming, string Name, string
 public readonly record struct PhoneChange(bool Any, PhoneNotification? Arrived = null);
 
 /// <summary>
-/// Cıva'nın kanalından (<c>\\.\pipe\kopru-v1</c>, Apple-eco deposunda protocol/README.md) gelen satırlardan telefonun
-/// bilinen durumunu kurar. Tek iş parçacığından kullanılır. Anlaşılmayan satır yok sayılır: Cıva daha yeni olabilir.
+/// Offer'ın kanalından (<c>\\.\pipe\kopru-v1</c>, Apple-eco deposunda protocol/README.md) gelen satırlardan telefonun
+/// bilinen durumunu kurar. Tek iş parçacığından kullanılır. Anlaşılmayan satır yok sayılır: Offer daha yeni olabilir.
 /// </summary>
 public sealed class PhoneFeed
 {
@@ -32,7 +32,7 @@ public sealed class PhoneFeed
     private readonly List<PhoneCall> _calls = [];
     private List<PhoneNotification> _notifications = [];
 
-    /// <summary>Cıva'nın arka plan programına bağlı mıyız.</summary>
+    /// <summary>Offer'ın arka plan programına bağlı mıyız.</summary>
     public bool Running { get; private set; }
 
     /// <summary>"unpaired", "pairing", "searching", "connected", "needs-repair" ya da "version".</summary>

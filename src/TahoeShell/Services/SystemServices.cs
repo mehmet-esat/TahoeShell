@@ -46,7 +46,7 @@ internal sealed class SystemServices : IDisposable
 
     private PhoneService? _phone;
 
-    /// <summary>Cıva ile bağlı telefon.</summary>
+    /// <summary>Offer ile bağlı telefon.</summary>
     public PhoneService Phone => _phone ??= new PhoneService(host);
 
     private MediaService? _media;
