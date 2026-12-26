@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using TahoeShell.Core.Config;
 using TahoeShell.Core.Theming;
 using TahoeShell.Interop;
@@ -44,6 +44,11 @@ internal sealed unsafe class ShellHost : IWindowTarget, IDisposable
     public bool TransparencyEnabled { get; private set; }
 
     public event Action? ThemeChanged;
+
+#if DEBUG
+    /// <summary>Deneme pencereleri Windows'un temasını değiştirmeden öbür temada açılabilsin.</summary>
+    internal void UseTheme(ThemeMode theme) => Theme = theme;
+#endif
     public event Action? TransparencyChanged;
     public event Action? TaskbarRecreated;
 

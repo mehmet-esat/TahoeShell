@@ -78,7 +78,7 @@ internal static class Program
             using var hotkeys = new Switcher.HotkeyController(host);
             hotkeys.LauncherRequested += () => spotlight.Toggle(Spotlight.SpotlightMode.Apps, null);
             using var volumeHud = new Hud.VolumeHudController(host, menuBars, services);
-            using var banners = new Hud.BannerController(host, menuBars, services.Notifications, DataDir);
+            using var banners = new Hud.BannerController(host, menuBars, services.Notifications, services.Phone, DataDir);
             hotkeys.VolumeKey += volumeHud.OnKey;
             using var mission = new Expose.MissionControlController(host, menuBars, dock);
             using var hotCorners = new MenuBar.HotCornerController(host, menuBars);

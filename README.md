@@ -12,7 +12,7 @@ A desktop layer for Windows 11 that looks and behaves like macOS Tahoe: a menu b
 | Control centre | Network, Bluetooth, sound, brightness, media and appearance |
 | Spotlight | Search for applications and files, and a calculator. Also has an applications grid |
 | Notification centre | Windows notifications and a calendar, with banners in the corner |
-| Phone | With [Kopru](https://github.com/mehmet-esat/Apple-eco) installed: battery in the menu bar, a panel for sending files, ringing and pairing, and the phone's notifications in the notification centre. Without it nothing changes |
+| Phone | With [Kopru](https://github.com/mehmet-esat/Apple-eco) installed: battery in the menu bar, a panel for sending files, ringing and pairing, the phone's notifications in the notification centre and as banners, and a card to answer or decline incoming calls. Without it nothing changes |
 | Application switcher | Replaces Alt+Tab, except in full-screen games |
 | Mission Control | Live thumbnails of all open windows |
 | Hot corners and volume display | Actions in the screen corners and a volume indicator in the same style |

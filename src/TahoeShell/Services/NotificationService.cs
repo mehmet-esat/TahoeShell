@@ -9,6 +9,12 @@ internal sealed record NotificationItem(uint Id, string App, string? Aumid, stri
 {
     /// <summary>Telefondan geldiyse oradaki anahtarı.</summary>
     public string? PhoneKey { get; init; }
+
+    /// <summary>Alarm, hatırlatma ya da etkinlik.</summary>
+    public bool Urgent { get; init; }
+
+    /// <summary>Balonları aynı yerde biriken bildirimler.</summary>
+    public string Group => (PhoneKey is null ? "w:" : "p:") + (Aumid ?? App);
 }
 
 /// <summary>
@@ -59,7 +65,7 @@ internal sealed class NotificationService
     }
 
     private NotificationItem FromPhone(PhoneNotification n) =>
-        new(0, n.App + ", telefon", null, n.Title.Length > 0 ? n.Title : n.App, n.Text, n.Time, PhoneLogo(n.Icon)) { PhoneKey = n.Key };
+        new(0, n.App, null, n.Title.Length > 0 ? n.Title : n.App, n.Text, n.Time, PhoneLogo(n.Icon)) { PhoneKey = n.Key, Urgent = n.Urgent };
 
     private byte[]? PhoneLogo(string? path)
     {

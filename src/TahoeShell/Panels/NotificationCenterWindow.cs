@@ -9,6 +9,7 @@ using TahoeShell.MenuBar;
 using TahoeShell.Panels.Elements;
 using TahoeShell.Services;
 using TahoeShell.Text;
+using Windows.UI.Composition;
 
 namespace TahoeShell.Panels;
 
@@ -183,67 +184,123 @@ internal sealed class NcHeader : PanelElement
     }
 }
 
-/// <summary>Tek bildirim: uygulama logosu, uygulama adı ve zaman, kalın başlık, gövde (en fazla ~3 satır).</summary>
+/// <summary>Bildirim ve arama kartlarının ölçüleri (macOS Tahoe ekran görüntülerinden, 2x).</summary>
+internal static class CardMetrics
+{
+    public const float Radius = 18, Pad = 12, Icon = 32, TextX = 58, TextRight = 14, Line = 17;
+}
+
+/// <summary>Simgenin sağ altındaki küçük telefon: bildirim telefondan geldi.</summary>
+internal sealed class PhoneBadge : IDisposable
+{
+    private const float Size = 15, Offset = 20, Phone = 11;
+    private readonly RoundRect _disc;
+    private readonly IconVisual _phone;
+
+    public ContainerVisual Visual { get; }
+
+    public PhoneBadge(ShellHost host)
+    {
+        Visual = host.Compositor.CreateContainerVisual();
+        _disc = new RoundRect(host.Compositor) { Color = new Rgba(0xE4, 0xE4, 0xE7, 240) };
+        _phone = new IconVisual(host, Glyphs.PhoneOutline, new Rgba(0x3A, 0x3A, 0x3C, 255), new Vector2(Phone));
+        Visual.Children.InsertAtTop(_disc.Visual);
+        Visual.Children.InsertAtTop(_phone.Visual);
+    }
+
+    /// <summary>Simgenin sol üst köşesine göre yerleştirir.</summary>
+    public void Place(float iconXDip, float iconYDip, float scale)
+    {
+        _phone.Scale = scale;
+        float size = MathF.Round(Size * scale);
+        Visual.Offset = new Vector3(MathF.Round((iconXDip + Offset) * scale), MathF.Round((iconYDip + Offset) * scale), 0);
+        _disc.Set(Vector2.Zero, new Vector2(size), size / 2);
+        _phone.Visual.Offset = new Vector3(MathF.Round((size - _phone.Visual.Size.X) / 2), MathF.Round((size - _phone.Visual.Size.Y) / 2), 0);
+    }
+
+    public void Dispose()
+    {
+        _disc.Dispose();
+        _phone.Dispose();
+        Visual.Dispose();
+    }
+}
+
+/// <summary>
+/// Tek bildirim: solda uygulama simgesi (telefondansa rozetli), sağında kalın başlık ve en çok 3 satır gövde. Üstte,
+/// varsa, "zamana duyarlı" satırı. Zaman yalnızca bildirim merkezinde görünür. Uygulamanın adı ancak simgesi yoksa yazılır.
+/// </summary>
 internal sealed class NotificationCard : GlassTile
 {
-    private const float Pad = 12, Icon = 32, TextX = Pad + Icon + 10;
+    private const float Pad = CardMetrics.Pad, Icon = CardMetrics.Icon, TextX = CardMetrics.TextX;
+    private const int BodyLines = 3;
 
     private readonly IconVisual _icon;
-    private readonly TextVisual _app, _time, _title;
-    private readonly TextVisual? _body;
+    private readonly PhoneBadge? _badge;
+    private readonly TextVisual _title;
+    private readonly TextVisual? _urgent, _app, _time, _body;
     private readonly IconVisual _close;
     private readonly Action _open, _dismiss;
     private bool _hover, _pressedClose, _pressed;
 
-    public NotificationCard(ShellHost host, NotificationItem n, Action open, Action dismiss)
-        : base(host, new GlassShape.RoundedRect(22))
+    public NotificationCard(ShellHost host, NotificationItem n, Action open, Action dismiss, bool banner = false)
+        : base(host, new GlassShape.RoundedRect(CardMetrics.Radius))
     {
         _open = open;
         _dismiss = dismiss;
         _icon = n.Logo is { Length: > 0 } logo
             ? new IconVisual(host, logo, new Vector2(Icon))
             : new IconVisual(host, Glyphs.Bell, Style.Accent, new Vector2(Icon));
-        _app = new TextVisual(host, n.App, 11.5f, FontWeight.Semibold, Style.TextSecondary);
-        _time = new TextVisual(host, NotificationRules.Ago(DateTime.Now, n.Time.LocalDateTime), 11.5f, FontWeight.Regular, Style.TextSecondary);
+        if (n.PhoneKey != null) _badge = new PhoneBadge(host);
+        if (n.Urgent) _urgent = new TextVisual(host, "ZAMANA DUYARLI", 11, FontWeight.Semibold, Style.TextSecondary);
+        if (n.Logo is not { Length: > 0 } && n.App != n.Title) _app = new TextVisual(host, n.App, 13, FontWeight.Semibold, Style.Text);
+        if (!banner) _time = new TextVisual(host, NotificationRules.Ago(DateTime.Now, n.Time.LocalDateTime), 11.5f, FontWeight.Regular, Style.TextSecondary);
         _title = new TextVisual(host, n.Title, 13, FontWeight.Semibold, Style.Text);
         if (n.Body.Length > 0)
             _body = new TextVisual(host, n.Body.Length > 220 ? n.Body[..220] + "…" : n.Body, 13, FontWeight.Regular, Style.Text) { Wrap = true };
         _close = new IconVisual(host, Glyphs.Close, Style.TextSecondary, new Vector2(16));
-        foreach (var v in new[] { _icon.Visual, _app.Visual, _time.Visual, _title.Visual, _close.Visual })
-            Content.Children.InsertAtTop(v);
-        if (_body != null) Content.Children.InsertAtTop(_body.Visual);
+        Content.Children.InsertAtTop(_icon.Visual);
+        if (_badge != null) Content.Children.InsertAtTop(_badge.Visual);
+        foreach (var t in Texts) Content.Children.InsertAtTop(t.Visual);
+        Content.Children.InsertAtTop(_close.Visual);
         _close.Visual.IsVisible = false;
     }
 
-    private float TextW => WidthDip - TextX - Pad;
+    private float TextW => WidthDip - TextX - CardMetrics.TextRight;
+
+    /// <summary>Üstten alta satırlar.</summary>
+    private IEnumerable<TextVisual> Lines => new[] { _urgent, _app, _title, _body }.OfType<TextVisual>();
+    private IEnumerable<TextVisual> Texts => _time is null ? Lines : Lines.Append(_time);
+    private float HeightOf(TextVisual line) => line == _body ? Math.Min(line.SizeDip.Y, BodyLines * CardMetrics.Line + 1) : CardMetrics.Line;
 
     protected override float MeasureHeight()
     {
-        foreach (var t in new[] { _app, _time, _title }) t.Scale = Scale;
-        _title.MaxWidthDip = TextW;
-        _app.MaxWidthDip = TextW - _time.SizeDip.X - 8;
-        if (_body != null) { _body.Scale = Scale; _body.MaxWidthDip = TextW; }
-        float text = _app.SizeDip.Y + 2 + _title.SizeDip.Y + (_body != null ? Math.Min(_body.SizeDip.Y, 3 * 17) : 0);
-        return Pad * 2 + Math.Max(Icon, text);
+        foreach (var t in Texts) t.Scale = Scale;
+        foreach (var t in Lines) t.MaxWidthDip = TextW;
+        if (_time != null) Lines.First().MaxWidthDip = TextW - _time.SizeDip.X - 8;
+        return Pad * 2 + Math.Max(Icon, Lines.Sum(HeightOf));
     }
 
     protected override void LayoutContent()
     {
         _icon.Scale = Scale;
         _close.Scale = Scale;
-        _icon.Visual.Offset = PxOffset(Pad, Pad);
-        _app.Visual.Offset = PxOffset(TextX, Pad);
-        _time.Visual.Offset = PxOffset(WidthDip - Pad - _time.SizeDip.X, Pad);
+        float iconY = (HeightDip - Icon) / 2;
+        _icon.Visual.Offset = PxOffset(Pad, iconY);
+        _badge?.Place(Pad, iconY, Scale);
+        if (_time != null) _time.Visual.Offset = PxOffset(WidthDip - Pad - _time.SizeDip.X, Pad);
         _close.Visual.Offset = PxOffset(WidthDip - Pad - 16, Pad);
-        float y = Pad + _app.SizeDip.Y + 2;
-        _title.Visual.Offset = PxOffset(TextX, y);
-        y += _title.SizeDip.Y;
+        float y = (HeightDip - Lines.Sum(HeightOf)) / 2;
+        foreach (var t in Lines)
+        {
+            t.Visual.Offset = PxOffset(TextX, y);
+            y += HeightOf(t);
+        }
         if (_body != null)
         {
-            _body.Visual.Offset = PxOffset(TextX, y);
-            // Uzun gövde 3 satırda kesilir.
+            // Uzun gövde kesilir.
             _body.Visual.Clip ??= C.CreateInsetClip();
-            _body.Visual.Size = new Vector2(Px(TextW), Px(Math.Min(_body.SizeDip.Y, 3 * 17)));
+            _body.Visual.Size = new Vector2(Px(TextW), Px(HeightOf(_body)));
         }
     }
 
@@ -255,7 +312,7 @@ internal sealed class NotificationCard : GlassTile
     {
         _hover = on;
         _close.Visual.IsVisible = on; // macOS: üzerine gelince zaman yerine kapatma düğmesi
-        _time.Visual.IsVisible = !on;
+        if (_time != null) _time.Visual.IsVisible = !on;
     }
 
     public override void OnPress(Vector2 local)
@@ -276,11 +333,9 @@ internal sealed class NotificationCard : GlassTile
 
     public override void Dispose()
     {
+        foreach (var t in Texts) t.Dispose();
         _icon.Dispose();
-        _app.Dispose();
-        _time.Dispose();
-        _title.Dispose();
-        _body?.Dispose();
+        _badge?.Dispose();
         _close.Dispose();
         base.Dispose();
     }

@@ -35,6 +35,7 @@ public static class PhoneRequests
     });
     public static byte[] Transfer(long id, string command, string transfer) => Write(id, command, w => w.WriteString("xfer", transfer));
     public static byte[] Dismiss(long id, string key) => Write(id, "notif.dismiss", w => w.WriteString("key", key));
+    public static byte[] Call(long id, string key, bool answer) => Write(id, answer ? "call.answer" : "call.decline", w => w.WriteString("key", key));
     public static byte[] Ring(long id, bool on) => Write(id, "ring", w => w.WriteBoolean("on", on));
 
     private static byte[] Write(long id, string command, Action<Utf8JsonWriter>? more)

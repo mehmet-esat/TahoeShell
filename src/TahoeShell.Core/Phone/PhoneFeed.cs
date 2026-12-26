@@ -2,7 +2,11 @@ using System.Text.Json;
 
 namespace TahoeShell.Core.Phone;
 
-public sealed record PhoneNotification(string Key, string App, string Title, string Text, DateTimeOffset Time, string? Icon);
+public sealed record PhoneNotification(string Key, string App, string Title, string Text, DateTimeOffset Time, string? Icon, bool Urgent = false);
+
+/// <summary>Telefonda çalan arama. <paramref name="Answer"/> ve <paramref name="Decline"/>: buradan yapılabilir mi.</summary>
+/// <param name="Text">Telefonun adın altında gösterdiği yazı, çoğu zaman numara.</param>
+public sealed record PhoneCall(string Key, string App, string Name, string Text, bool Answer, bool Decline);
 
 /// <param name="State">"waiting", "active", "done", "failed" ya da "cancelled".</param>
 /// <param name="Path">Bu bilgisayardaki dosya; alınan dosyada yalnızca bitince.</param>
@@ -25,6 +29,7 @@ public sealed class PhoneFeed
     private const int MaxTransfers = 4;
 
     private readonly List<PhoneTransfer> _transfers = [];
+    private readonly List<PhoneCall> _calls = [];
     private List<PhoneNotification> _notifications = [];
 
     /// <summary>Köprü'nün arka plan programına bağlı mıyız.</summary>
@@ -64,6 +69,9 @@ public sealed class PhoneFeed
 
     /// <summary>En yenisi üstte.</summary>
     public IReadOnlyList<PhoneNotification> Notifications => _notifications;
+
+    /// <summary>Çalan aramalar, en yenisi üstte.</summary>
+    public IReadOnlyList<PhoneCall> Calls => _calls;
 
     /// <summary>Kanal kapandı: hiçbir şey bilinmiyor.</summary>
     public void Reset()
@@ -116,6 +124,12 @@ public sealed class PhoneFeed
                     return new(true, Flag(o, "news") ? n : null);
                 case "notif.gone" when Text(o, "key") is { } key:
                     return new(_notifications.RemoveAll(x => x.Key == key) > 0);
+                case "call" when Text(o, "key") is { } key:
+                    _calls.RemoveAll(c => c.Key == key);
+                    _calls.Insert(0, new PhoneCall(key, Text(o, "app") ?? "Telefon", Text(o, "name") ?? "", Text(o, "text") ?? "", Flag(o, "answer"), Flag(o, "decline")));
+                    return new(true);
+                case "call.gone" when Text(o, "key") is { } key:
+                    return new(_calls.RemoveAll(c => c.Key == key) > 0);
                 case "ring":
                     Ringing = Flag(o, "on");
                     return new(true);
@@ -137,12 +151,13 @@ public sealed class PhoneFeed
         if (state != "pairing") Qr = null;
         if (Connected) return;
         _notifications = [];
+        _calls.Clear();
         Ringing = false;
     }
 
     private static PhoneNotification? Notification(JsonElement o) =>
         Text(o, "key") is { } key && o.TryGetProperty("time", out var time) && time.TryGetDateTimeOffset(out var at)
-            ? new PhoneNotification(key, Text(o, "app") ?? "Telefon", Text(o, "title") ?? "", Text(o, "text") ?? "", at, Text(o, "icon"))
+            ? new PhoneNotification(key, Text(o, "app") ?? "Telefon", Text(o, "title") ?? "", Text(o, "text") ?? "", at, Text(o, "icon"), Flag(o, "urgent"))
             : null;
 
     private static string? Text(JsonElement o, string name) =>

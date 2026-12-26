@@ -55,6 +55,13 @@ internal static class Glyphs
     public static readonly Glyph Mouse = Square("""<path fill="{c}" fill-rule="evenodd" d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zM11 5h2v4h-2z"/>""");
     public static readonly Glyph Phone = Square("""<path fill="{c}" fill-rule="evenodd" d="M7 2h10a1.5 1.5 0 0 1 1.5 1.5v17A1.5 1.5 0 0 1 17 22H7a1.5 1.5 0 0 1-1.5-1.5v-17A1.5 1.5 0 0 1 7 2zm3 16.5h4v1.5h-4z"/>""");
 
+    /// <summary>Telefondan gelen bildirimin rozetindeki telefon.</summary>
+    public static readonly Glyph PhoneOutline = Square("""<rect x="6" y="2" width="12" height="20" rx="2.8" fill="none" stroke="{c}" stroke-width="1.9"/><path d="M10.6 5h2.8" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/>""");
+    private const string Handset = "M2.5 14.2C2.5 7 21.5 7 21.5 14.2v1.3a1.6 1.6 0 0 1-1.9 1.6l-3.2-.6a1.6 1.6 0 0 1-1.3-1.6v-1.7c-2-.7-4.2-.7-6.2 0v1.7a1.6 1.6 0 0 1-1.3 1.6l-3.2.6a1.6 1.6 0 0 1-1.9-1.6z";
+    public static readonly Glyph HangUp = Square($$"""<path fill="{c}" d="{{Handset}}"/>""");
+    public static readonly Glyph PickUp = Square($$"""<path fill="{c}" transform="rotate(-135 12 12)" d="{{Handset}}"/>""");
+    public static readonly Glyph Person = Square("""<circle fill="{c}" cx="12" cy="8.5" r="4"/><path fill="{c}" d="M4 20.5c0-9 16-9 16 0z"/>""");
+
     /// <summary>Menü çubuğundaki telefon: içi pil düzeyi kadar dolu, şarjda şimşekli. Aynı düzey için aynı metin (kayıt eşitliği).</summary>
     public static Glyph PhoneBattery(int? percent, bool charging)
     {

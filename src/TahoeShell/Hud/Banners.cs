@@ -19,6 +19,7 @@ namespace TahoeShell.Hud;
 /// altında cam bir kart sağdan kayarak girer, 5 sn kalır (üzerindeyken bekler), sağa kayarak çıkar. Karta tıklama
 /// uygulamayı açar; × yalnızca balonu kapatır (bildirim, bildirim merkezinde kalır). Yeni bildirimler 1,5 sn'de bir
 /// yoklanır (paketsiz uygulamada bildirim olayı yok). Tam ekran (oyun) monitöründe balon gösterilmez.
+/// Telefonda çalan arama, çaldığı sürece en üstte durur.
 /// </summary>
 internal sealed class BannerController : IDisposable
 {
@@ -28,13 +29,15 @@ internal sealed class BannerController : IDisposable
     private readonly BannerSuppressor _suppressor;
     private readonly Windows.System.DispatcherQueueTimer _poll;
     private readonly HashSet<uint> _seen = [];
+    private readonly PhoneBanners _phone;
     private BannerWindow? _window;
 
-    public BannerController(ShellHost host, MenuBarManager bars, NotificationService service, string dataDir)
+    public BannerController(ShellHost host, MenuBarManager bars, NotificationService service, PhoneService phone, string dataDir)
     {
         _host = host;
         _bars = bars;
         _service = service;
+        _phone = new PhoneBanners(host, phone, () => _window, Window);
         _suppressor = new BannerSuppressor(dataDir, host.LogError);
         _suppressor.SuppressAll();
         service.Changed += OnChanged;
@@ -51,6 +54,7 @@ internal sealed class BannerController : IDisposable
 
     private void OnChanged()
     {
+        _window?.FillIcons(_service.Items);
         if (!_service.Loaded) return;
         var fresh = _service.Items.Where(i => i.PhoneKey is null && !_seen.Contains(i.Id)).ToList(); // telefonunkiler PhoneArrived ile gelir
         foreach (var i in fresh) _seen.Add(i.Id);
@@ -63,14 +67,19 @@ internal sealed class BannerController : IDisposable
     private void ShowTest() => Show(new NotificationItem(0, "TahoeShell", null, "Deneme bildirimi",
         "Bildirim balonları artık Tahoe gibi sağ üstten geliyor.", DateTimeOffset.Now, null));
 
-    private void Show(NotificationItem n)
+    private void Show(NotificationItem n) => Window()?.Show(n, () => Open(n));
+
+    /// <summary>Etkin monitörün balonları; tam ekranda null.</summary>
+    private BannerWindow? Window()
     {
         var bar = _bars.Bars.FirstOrDefault(b => b.IsActive) ?? _bars.Bars.FirstOrDefault();
-        if (bar is null || bar.IsFullscreenHidden) return;
-        _window?.SlideOutAndClose();
-        var w = new BannerWindow(_host, bar.Monitor, bar.Bounds.bottom, n, open: () => Open(n));
+        if (bar is null || bar.IsFullscreenHidden) return null;
+        if (_window is { } open && open.Monitor == bar.Monitor) return open;
+        _window?.CloseAll();
+        var w = new BannerWindow(_host, bar.Monitor, bar.Bounds.bottom);
         _window = w;
         w.Closed += () => { if (_window == w) _window = null; };
+        return w;
     }
 
     private void Open(NotificationItem n)
@@ -88,8 +97,58 @@ internal sealed class BannerController : IDisposable
         _poll.Stop();
         _service.Changed -= OnChanged;
         _service.PhoneArrived -= Show;
+        _phone.Dispose();
         _window?.Dispose();
         _suppressor.RestoreAll();
+    }
+}
+
+/// <summary>
+/// Telefonda çalan aramaları gösterir, telefonda kapatılan bildirimlerin balonlarını kaldırır.
+/// </summary>
+/// <param name="current">Açık pencere, yoksa null.</param>
+/// <param name="window">Açık pencere ya da yenisi; şu an balon gösterilmiyorsa null.</param>
+internal sealed class PhoneBanners : IDisposable
+{
+    /// <summary>Telefon, çalan aramanın bildirimini kapatıp hemen yeniden gösterebiliyor; kart o arada yanıp sönmesin.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    private readonly ShellHost _host;
+    private readonly PhoneService _phone;
+    private readonly Func<BannerWindow?> _current, _window;
+    private readonly HashSet<string> _calls = [];
+    private bool _disposed;
+
+    public PhoneBanners(ShellHost host, PhoneService phone, Func<BannerWindow?> current, Func<BannerWindow?> window)
+    {
+        (_host, _phone, _current, _window) = (host, phone, current, window);
+        phone.Changed += Update;
+    }
+
+    private void Update()
+    {
+        if (_disposed) return;
+        _current()?.CloseMissing(_phone.Feed.Notifications.Select(n => n.Key));
+        foreach (string key in _calls.Where(k => !Rings(k))) _host.After(Settle, () => End(key));
+        foreach (var call in _phone.Feed.Calls)
+        {
+            if (_calls.Contains(call.Key) || _window() is not { } window) continue;
+            _calls.Add(call.Key);
+            window.Show(call, answer => _phone.HandleCall(call.Key, answer));
+        }
+    }
+
+    private bool Rings(string key) => _phone.Feed.Calls.Any(c => c.Key == key);
+
+    private void End(string key)
+    {
+        if (!_disposed && !Rings(key) && _calls.Remove(key)) _current()?.EndCall(key);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _phone.Changed -= Update;
     }
 }
 
@@ -171,135 +230,5 @@ internal sealed class BannerSuppressor(string dataDir, Action<Exception> log)
             }
             catch (Exception e) { log(e); }
         }
-    }
-}
-
-internal sealed class BannerWindow : SurfaceWindow
-{
-    private const float Width = NotificationCenterWindow.Width, Margin = 30, EdgeGap = 12, TopGap = 8;
-    private const int StayMs = 5000;
-
-    private readonly NotificationCard _card;
-    private readonly Windows.System.DispatcherQueueTimer _stay;
-    private bool _hover, _closing, _disposed, _trackingLeave, _pressed;
-
-    public event Action? Closed;
-
-    public BannerWindow(ShellHost host, MonitorInfo monitor, int barBottomPx, NotificationItem n, Action open)
-        : base(host, Place(monitor, barBottomPx), activatable: false)
-    {
-        _card = new NotificationCard(host, n, open: () => { open(); SlideOutAndClose(); }, dismiss: SlideOutAndClose);
-        float s = Scale;
-        _card.Layout(Width, s);
-        _card.Visual.Offset = new Vector3(MathF.Round(Margin * s), MathF.Round(Margin * s), 0);
-        Root.Children.InsertAtTop(_card.Visual);
-        // Yükseklik karta göre.
-        var b = Bounds;
-        SetBounds(new RECT { left = b.left, top = b.top, right = b.right, bottom = b.top + (int)MathF.Ceiling((_card.HeightDip + 2 * Margin) * s) });
-
-        // Giriş: sağdan kayarak (yaylı yavaşlama) ve solarak.
-        var c = host.Compositor;
-        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.16f, 1f), new Vector2(0.3f, 1f));
-        var slide = c.CreateScalarKeyFrameAnimation();
-        slide.InsertKeyFrame(0, (Width + Margin) * s);
-        slide.InsertKeyFrame(1, 0, ease);
-        slide.Duration = TimeSpan.FromMilliseconds(420);
-        var fade = c.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0, 0);
-        fade.InsertKeyFrame(1, 1);
-        fade.Duration = TimeSpan.FromMilliseconds(200);
-        Root.StartAnimation("Offset.X", slide);
-        Root.StartAnimation("Opacity", fade);
-        Show();
-
-        _stay = Windows.System.DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _stay.Interval = TimeSpan.FromMilliseconds(StayMs);
-        _stay.IsRepeating = false;
-        _stay.Tick += (_, _) => { if (!_hover) SlideOutAndClose(); };
-        _stay.Start();
-    }
-
-    private static RECT Place(MonitorInfo m, int barBottomPx)
-    {
-        float s = m.Scale;
-        int w = (int)MathF.Ceiling((Width + 2 * Margin) * s);
-        int right = m.Bounds.Right - (int)(EdgeGap * s) + (int)(Margin * s);
-        int top = barBottomPx + (int)(TopGap * s) - (int)(Margin * s);
-        return new RECT { left = right - w, top = top, right = right, bottom = top + (int)(120 * s) };
-    }
-
-    public void SlideOutAndClose()
-    {
-        if (_closing || _disposed) return;
-        _closing = true;
-        _stay.Stop();
-        Closed?.Invoke();
-        var c = Host.Compositor;
-        var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.5f, 0f), new Vector2(0.9f, 0.6f));
-        var slide = c.CreateScalarKeyFrameAnimation();
-        slide.InsertKeyFrame(1, (Width + Margin) * Scale, ease);
-        slide.Duration = TimeSpan.FromMilliseconds(260);
-        Root.StartAnimation("Offset.X", slide);
-        Host.After(TimeSpan.FromMilliseconds(280), Dispose);
-    }
-
-    private Vector2 Local(LPARAM l) =>
-        new Vector2((short)(l.Value & 0xFFFF), (short)((l.Value >> 16) & 0xFFFF)) / Scale - new Vector2(Margin);
-
-    private bool OnCard(Vector2 p) => p.X >= 0 && p.Y >= 0 && p.X < Width && p.Y < _card.HeightDip;
-
-    protected override unsafe nint WndProc(uint msg, WPARAM w, LPARAM l, out bool handled)
-    {
-        handled = true;
-        if (_closing || _disposed) { handled = false; return 0; }
-        try
-        {
-            switch (msg)
-            {
-                case PInvoke.WM_NCHITTEST:
-                {
-                    // Kartın dışı (gölge payı) tıklamayı alttaki pencereye geçirir.
-                    var pt = new System.Drawing.Point((short)(l.Value & 0xFFFF), (short)((l.Value >> 16) & 0xFFFF));
-                    var p = new Vector2(pt.X - Bounds.left, pt.Y - Bounds.top) / Scale - new Vector2(Margin);
-                    return OnCard(p) ? 1 /*HTCLIENT*/ : -1 /*HTTRANSPARENT*/;
-                }
-                case PInvoke.WM_MOUSEMOVE:
-                    if (!_trackingLeave)
-                    {
-                        var tme = new TRACKMOUSEEVENT { cbSize = (uint)sizeof(TRACKMOUSEEVENT), dwFlags = TRACKMOUSEEVENT_FLAGS.TME_LEAVE, hwndTrack = Handle };
-                        PInvoke.TrackMouseEvent(ref tme);
-                        _trackingLeave = true;
-                    }
-                    if (!_hover) { _hover = true; _card.OnHover(true); }
-                    return 0;
-                case PInvoke.WM_MOUSELEAVE:
-                    _trackingLeave = false;
-                    _hover = false;
-                    _card.OnHover(false);
-                    _stay.Stop();
-                    _stay.Interval = TimeSpan.FromMilliseconds(2500); // macOS: fare ayrılınca kısa süre sonra gider
-                    _stay.Start();
-                    return 0;
-                case PInvoke.WM_LBUTTONDOWN:
-                    _pressed = true;
-                    _card.OnPress(Local(l));
-                    return 0;
-                case PInvoke.WM_LBUTTONUP:
-                    if (_pressed) { _pressed = false; var p = Local(l); _card.OnRelease(p, OnCard(p)); }
-                    return 0;
-            }
-        }
-        catch (Exception e) { Host.LogError(e); }
-        handled = false;
-        return 0;
-    }
-
-    public override void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _stay.Stop();
-        _card.Dispose();
-        base.Dispose();
     }
 }

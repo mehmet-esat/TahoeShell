@@ -83,6 +83,7 @@ internal sealed class PhoneService : IDisposable
         Changed?.Invoke();
     }
     public void Dismiss(string key) => Write(PhoneRequests.Dismiss(NextId, key));
+    public void HandleCall(string key, bool answer) => Write(PhoneRequests.Call(NextId, key, answer));
     public void ClearNotifications() => Write(PhoneRequests.Simple(NextId, "notif.clear"));
 
     /// <summary>Dosya seçme penceresini açar ve seçilenleri gönderir. Pencere kendi iş parçacığında: kabuk donmasın.</summary>

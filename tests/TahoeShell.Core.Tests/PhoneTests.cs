@@ -38,6 +38,23 @@ public class PhoneTests
     }
 
     [Fact]
+    public void A_call_rings_until_the_phone_says_so_or_leaves()
+    {
+        const string call = """{"ev":"call","key":"c","app":"Telefon","name":"Ayşe","text":"0555","answer":true,"decline":false}""";
+        _feed.Apply(Connected);
+        _feed.Apply(call);
+        _feed.Apply(call);
+        Assert.Equal(new PhoneCall("c", "Telefon", "Ayşe", "0555", true, false), Assert.Single(_feed.Calls));
+
+        Assert.True(_feed.Apply("""{"ev":"call.gone","key":"c"}""").Any);
+        Assert.False(_feed.Apply("""{"ev":"call.gone","key":"c"}""").Any);
+        _feed.Apply(call);
+        _feed.Apply("""{"ev":"state","state":"searching","phone":"Redmi Note 14"}""");
+        Assert.Empty(_feed.Calls);
+        Assert.Equal("{\"id\":3,\"cmd\":\"call.decline\",\"key\":\"c\"}\n", Encoding.UTF8.GetString(PhoneRequests.Call(3, "c", answer: false)));
+    }
+
+    [Fact]
     public void Updated_notification_is_replaced_without_a_banner()
     {
         _feed.Apply(Connected);
